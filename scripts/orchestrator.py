@@ -275,7 +275,10 @@ CREATIVE_PLAYBOOK = load_prompt("creative-playbook.md")
 PROJECT_PROFILE = env("PROJECT_PROFILE", "generic").lower()
 PROJECT_BRIEF = ""
 if PROJECT_PROFILE == "n64-netplay":
-    PROJECT_BRIEF = load_prompt("projects/n64-netplay.md")
+    PROJECT_BRIEF = "\n\n".join(filter(None, [
+        load_prompt("projects/n64-netplay.md"),
+        load_prompt("projects/n64-forge-vision.md"),
+    ]))
 elif PROJECT_PROFILE != "generic":
     raise ValueError(f"Unknown PROJECT_PROFILE: {PROJECT_PROFILE}")
 
