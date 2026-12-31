@@ -1,0 +1,61 @@
+name: Agent Loop
+
+on:
+  workflow_dispatch:
+    inputs:
+      instruction:
+        description: "المطلوب تنفيذه"
+        required: true
+        type: string
+      base_url:
+        description: "مثال: https://integrate.api.nvidia.com/v1"
+        required: true
+        type: string
+      model:
+        description: "اسم النموذج"
+        required: true
+        type: string
+      targets:
+        description: "ملفات مفصولة بفاصلة"
+        required: true
+        type: string
+      check_cmd:
+        description: "أمر فحص اختياري"
+        required: false
+        default: ""
+      max_iters:
+        description: "حد أقصى للدورات"
+        required: false
+        default: "4"
+
+permissions:
+  contents: write
+
+jobs:
+  run-loop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Execute AI Loop
+        env:
+          AI_API_KEY: ${{ secrets.AI_API_KEY }}
+          BASE_URL: ${{ inputs.base_url }}
+          MODEL: ${{ inputs.model }}
+          INSTRUCTION: ${{ inputs.instruction }}
+          TARGETS: ${{ inputs.targets }}
+          CHECK_CMD: ${{ inputs.check_cmd }}
+          MAX_ITERS: ${{ inputs.max_iters }}
+        run: python3 scripts/agent_loop.py
+      - name: Commit if changed
+        run: |
+          git config user.name "ai-loop-bot"
+          git config user.email "bot@users.noreply.github.com"
+          if [[ -n "$(git status --porcelain)" ]]; then
+            git checkout -b ai/loop-${{ github.run_id }}
+            git add -A
+            git commit -m "chore: agent loop update"
+            git push -u origin HEAD
+          fi

@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cloud AI & Agent Loop Studio</title>
+  <style>
+    :root {
+      --bg:#0b0f14; --panel:#131922; --panel2:#0e131a; --border:#273242;
+      --text:#e6edf3; --muted:#9aa7b8; --accent:#76b900; --danger:#f85149; --info:#58a6ff;
+    }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); padding:14px; }
+    .app { max-width:920px; margin:auto; display:grid; gap:12px; }
+    .tabs { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; }
+    .tab-btn { padding:10px; border-radius:10px; border:1px solid var(--border); background:var(--panel); color:var(--text); font-weight:700; cursor:pointer; }
+    .tab-btn.active { background:var(--accent); color:#000; border-color:var(--accent); }
+    .panel { display:none; background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:14px; gap:10px; }
+    .panel.active { display:grid; }
+    .row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .row-3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; }
+    @media (max-width:680px) { .row, .row-3 { grid-template-columns:1fr; } }
+    label { font-size:12px; color:var(--muted); display:grid; gap:4px; }
+    input, select, textarea, button {
+      width:100%; border-radius:9px; border:1px solid var(--border);
+      background:var(--panel2); color:var(--text); padding:10px; font-size:14px;
+    }
+    textarea { resize:vertical; }
+    button.primary { background:var(--accent); color:#000; font-weight:700; border:none; cursor:pointer; }
+    button.ghost { background:#1b2330; cursor:pointer; }
+    button.danger { background:rgba(248,81,73,.15); color:#ff9b95; border-color:rgba(248,81,73,.4); cursor:pointer; }
+    .toolbar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    .toolbar > button { width:auto; flex:1 1 130px; }
+    .chat-box {
+      background:var(--panel2); border:1px solid var(--border); border-radius:10px;
+      padding:12px; min-height:260px; max-height:420px; overflow-y:auto; display:grid; gap:10px;
+    }
+    .msg { padding:10px 12px; border-radius:10px; white-space:pre-wrap; line-height:1.6; font-size:14px; border:1px solid var(--border); }
+    .msg.user { background:#162233; border-color:#2a4365; }
+    .msg.assistant { background:#151b23; }
+    .msg.meta { font-size:11px; color:var(--muted); margin-bottom:4px; display:flex; justify-content:space-between; gap:8px; }
+    .mini-copy { width:auto; padding:3px 8px; font-size:11px; border-radius:6px; background:#222c3a; border:1px solid var(--border); cursor:pointer; }
+    pre.log { margin:0; white-space:pre-wrap; background:var(--panel2); border:1px solid var(--border); border-radius:10px; padding:12px; min-height:150px; font-size:12.5px; line-height:1.55; }
+    .pill { display:inline-block; padding:3px 9px; border-radius:999px; font-size:12px; background:#1a2433; color:var(--info); border:1px solid #2b3f5c; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="toolbar" style="justify-content:space-between;">
+      <div>
+        <strong>Cloud AI &amp; Agent Loop Studio</strong>
+        <span class="pill" id="connPill">جاهز</span>
+      </div>
+      <div class="toolbar" style="flex:0 0 auto;">
+        <button class="ghost" id="btnVoiceIn" type="button">🎤 تكلّم</button>
+        <button class="ghost" id="btnSpeakLast" type="button">🔊 نطق آخر رد</button>
+        <button class="danger" id="btnWipeSecrets" type="button">مسح المفاتيح</button>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="chat">1) محادثة مباشرة</button>
+      <button class="tab-btn" data-tab="loop">2) حلقة GitHub Actions</button>
+      <button class="tab-btn" data-tab="settings">3) الإعدادات والخيارات</button>
+    </div>
+
+    <!-- تبويب المحادثة -->
+    <section class="panel active" id="tab-chat">
+      <div class="row">
+        <label>النموذج
+          <select id="chatModelPreset">
+            <option value="meta/llama-3.3-70b-instruct">meta/llama-3.3-70b-instruct</option>
+            <option value="deepseek-ai/deepseek-r1">deepseek-ai/deepseek-r1</option>
+            <option value="qwen/qwen2.5-coder-32b-instruct">qwen/qwen2.5-coder-32b-instruct</option>
+            <option value="custom">مخصص (من الإعدادات)</option>
+          </select>
+        </label>
+        <label>Temperature
+          <input id="temp" type="number" step="0.1" min="0" max="1.5" value="0.2" />
+        </label>
+      </div>
+
+      <div class="chat-box" id="chatBox"></div>
+
+      <label>رسالتك
+        <textarea id="chatInput" rows="3" placeholder="اكتب التوجيه أو السؤال هنا..."></textarea>
+      </label>
+
+      <div class="toolbar">
+        <button class="primary" id="btnSendChat" type="button">إرسال</button>
+        <button class="ghost" id="btnCopyChat" type="button">نسخ المحادثة</button>
+        <button class="ghost" id="btnToLoop" type="button">نقل للحلقة</button>
+        <button class="danger" id="btnClearChat" type="button">تفريغ</button>
+      </div>
+    </section>
+
+    <!-- تبويب الحلقة السحابية -->
+    <section class="panel" id="tab-loop">
+      <div class="row-3">
+        <label>Owner <input id="ghOwner" placeholder="username" /></label>
+        <label>Repo <input id="ghRepo" placeholder="repo-name" /></label>
+        <label>Branch <input id="ghRef" value="main" /></label>
+      </div>
+      <div class="row">
+        <label>Workflow File <input id="ghWorkflow" value="agent-loop.yml" /></label>
+        <label>Max Iterations <input id="loopMaxIters" value="4" /></label>
+      </div>
+      <div class="row">
+        <label>Targets <input id="loopTargets" placeholder="src/main.c,README.md" /></label>
+        <label>Check Command <input id="loopCheck" placeholder="python3 -m py_compile app.py" /></label>
+      </div>
+      <label>Instruction (مع إشارة DONE في السكربت)
+        <textarea id="loopInstruction" rows="4" placeholder="صف التعديل المطلوب وفحص الأخطاء..."></textarea>
+      </label>
+      <div class="toolbar">
+        <button class="primary" id="btnDispatch" type="button">تشغيل الحلقة</button>
+        <button class="ghost" id="btnRunStatus" type="button">فحص الحالة</button>
+        <button class="ghost" id="btnWatchRun" type="button">مراقبة تلقائية</button>
+        <button class="ghost" id="btnCopyLog" type="button">نسخ السجل</button>
+      </div>
+      <pre class="log" id="loopLog">بانتظار التشغيل...</pre>
+    </section>
+
+    <!-- تبويب الإعدادات -->
+    <section class="panel" id="tab-settings">
+      <div class="row">
+        <label>NVIDIA / API Base URL
+          <input id="apiBase" value="https://integrate.api.nvidia.com/v1" />
+        </label>
+        <label>Custom Model Name
+          <input id="customModel" value="meta/llama-3.3-70b-instruct" />
+        </label>
+      </div>
+      <div class="row">
+        <label>NVIDIA API Key (للجلسة فقط)
+          <input id="nvKey" type="password" placeholder="nvapi-..." autocomplete="off" />
+        </label>
+        <label>GitHub PAT (Actions: Write)
+          <input id="ghPat" type="password" placeholder="github_pat_... أو ghp_..." autocomplete="off" />
+        </label>
+      </div>
+      <div class="row">
+        <label>وضع حفظ المفاتيح
+          <select id="secretMode">
+            <option value="session">sessionStorage (يمحى عند إغلاق التبويب)</option>
+            <option value="memory">ذاكرة فقط (لا يُحفظ أبدًا)</option>
+          </select>
+        </label>
+        <label>لغة النطق الصوتي (TTS)
+          <select id="ttsLang">
+            <option value="ar-SA">العربية</option>
+            <option value="en-US">English</option>
+            <option value="fr-FR">Français</option>
+          </select>
+        </label>
+      </div>
+      <label>System Prompt للمحادثة
+        <textarea id="sysPrompt" rows="2">أنت مساعد تقني مختصر ودقيق.</textarea>
+      </label>
+    </section>
+  </div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const prefs = ["ghOwner","ghRepo","ghRef","ghWorkflow","loopMaxIters","loopTargets","loopCheck","loopInstruction","apiBase","customModel","secretMode","ttsLang","sysPrompt","temp"];
+    let history = [];
+    let watchTimer = null;
+    let memNvKey = "", memGhPat = "";
+
+    // تبويبات
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        $("tab-" + btn.dataset.tab).classList.add("active");
+      };
+    });
+
+    function getNvKey() { return $("secretMode").value === "session" ? (sessionStorage.getItem("nv_key") || memNvKey) : memNvKey; }
+    function getGhPat() { return $("secretMode").value === "session" ? (sessionStorage.getItem("gh_pat") || memGhPat) : memGhPat; }
+
+    function syncSecrets() {
+      const mode = $("secretMode").value;
+      memNvKey = $("nvKey").value.trim();
+      memGhPat = $("ghPat").value.trim();
+      if (mode === "session") {
+        if (memNvKey) sessionStorage.setItem("nv_key", memNvKey); else sessionStorage.removeItem("nv_key");
+        if (memGhPat) sessionStorage.setItem("gh_pat", memGhPat); else sessionStorage.removeItem("gh_pat");
+      } else {
+        sessionStorage.removeItem("nv_key");
+        sessionStorage.removeItem("gh_pat");
+      }
+      $("connPill").textContent = memNvKey ? "NVIDIA جاهز" : "أدخل المفتاح";
+    }
+
+    function savePrefs() {
+      prefs.forEach(k => localStorage.setItem("studio_" + k, $(k).value));
+      syncSecrets();
+    }
+
+    function loadPrefs() {
+      prefs.forEach(k => {
+        const v = localStorage.getItem("studio_" + k);
+        if (v !== null) $(k).value = v;
+      });
+      $("nvKey").value = getNvKey();
+      $("ghPat").value = getGhPat();
+      syncSecrets();
+    }
+
+    [...prefs, "nvKey", "ghPat"].forEach(k => $(k).addEventListener("input", savePrefs));
+
+    $("btnWipeSecrets").onclick = () => {
+      memNvKey = memGhPat = "";
+      $("nvKey").value = $("ghPat").value = "";
+      sessionStorage.removeItem("nv_key");
+      sessionStorage.removeItem("gh_pat");
+      $("connPill").textContent = "تم المسح";
+    };
+
+    function activeModel() {
+      const p = $("chatModelPreset").value;
+      return p === "custom" ? ($("customModel").value.trim() || "meta/llama-3.3-70b-instruct") : p;
+    }
+
+    function renderChat() {
+      const box = $("chatBox");
+      box.innerHTML = "";
+      history.forEach((m, idx) => {
+        const div = document.createElement("div");
+        div.className = "msg " + m.role;
+        const meta = document.createElement("div");
+        meta.className = "meta";
+        meta.innerHTML = `<span>${m.role === "user" ? "أنت" : "النموذج"}</span>`;
+        const copy = document.createElement("button");
+        copy.className = "mini-copy";
+        copy.textContent = "نسخ";
+        copy.onclick = () => navigator.clipboard?.writeText(m.content);
+        meta.appendChild(copy);
+        div.appendChild(meta);
+        div.appendChild(document.createTextNode(m.content));
+        box.appendChild(div);
+      });
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function sendChat() {
+      const key = getNvKey();
+      const text = $("chatInput").value.trim();
+      if (!key) return alert("ضع مفتاح NVIDIA في تبويب الإعدادات.");
+      if (!text) return;
+
+      history.push({ role: "user", content: text });
+      $("chatInput").value = "";
+      renderChat();
+
+      const base = $("apiBase").value.trim().replace(/\/+$/, "");
+      const payload = {
+        model: activeModel(),
+        temperature: parseFloat($("temp").value) || 0.2,
+        messages: [{ role: "system", content: $("sysPrompt").value }, ...history]
+      };
+
+      $("connPill").textContent = "جاري الرد...";
+      try {
+        const res = await fetch(`${base}/chat/completions`, {
+          method: "POST",
+          headers: { "Authorization": `Bearer ${key}`, "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        const reply = data?.choices?.[0]?.message?.content || JSON.stringify(data, null, 2);
+        history.push({ role: "assistant", content: reply });
+        renderChat();
+        $("connPill").textContent = res.ok ? "متصل" : `خطأ ${res.status}`;
+      } catch (e) {
+        history.push({ role: "assistant", content: "خطأ اتصال: " + e.message });
+        renderChat();
+        $("connPill").textContent = "خطأ شبكة";
+      }
+    }
+
+    $("btnSendChat").onclick = sendChat;
+    $("btnClearChat").onclick = () => { history = []; renderChat(); };
+    $("btnCopyChat").onclick = () => navigator.clipboard?.writeText(history.map(m => `${m.role}: ${m.content}`).join("\n\n"));
+    $("btnToLoop").onclick = () => {
+      const lastUser = [...history].reverse().find(m => m.role === "user");
+      if (lastUser) $("loopInstruction").value = lastUser.content;
+      savePrefs();
+      document.querySelector('[data-tab="loop"]').click();
+    };
+
+    // صوت (STT / TTS)
+    $("btnSpeakLast").onclick = () => {
+      const last = [...history].reverse().find(m => m.role === "assistant");
+      if (!last || !("speechSynthesis" in window)) return;
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(last.content.slice(0, 1200));
+      u.lang = $("ttsLang").value;
+      speechSynthesis.speak(u);
+    };
+
+    $("btnVoiceIn").onclick = () => {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) return alert("المتصفح لا يدعم الإدخال الصوتي.");
+      const rec = new SR();
+      rec.lang = $("ttsLang").value;
+      rec.onresult = e => {
+        const txt = e.results[0][0].transcript;
+        $("chatInput").value = ($("chatInput").value + " " + txt).trim();
+      };
+      rec.start();
+    };
+
+    // GitHub Actions Loop
+    function repoUrl() {
+      const o = $("ghOwner").value.trim(), r = $("ghRepo").value.trim();
+      const pat = getGhPat();
+      if (!o || !r || !pat) throw new Error("أدخل Owner و Repo و GitHub PAT في الإعدادات.");
+      return { base: `https://api.github.com/repos/${o}/${r}`, pat };
+    }
+
+    async function dispatchLoop() {
+      const { base, pat } = repoUrl();
+      const wf = $("ghWorkflow").value.trim() || "agent-loop.yml";
+      const body = {
+        ref: $("ghRef").value.trim() || "main",
+        inputs: {
+          instruction: $("loopInstruction").value,
+          base_url: $("apiBase").value.trim(),
+          model: activeModel(),
+          targets: $("loopTargets").value.trim(),
+          check_cmd: $("loopCheck").value.trim(),
+          max_iters: $("loopMaxIters").value.trim() || "4"
+        }
+      };
+      $("loopLog").textContent = "جاري إرسال التشغيل...";
+      const res = await fetch(`${base}/actions/workflows/${wf}/dispatches`, {
+        method: "POST",
+        headers: { "Authorization": `Bearer ${pat}`, "Accept": "application/vnd.github+json", "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      if (!res.ok) throw new Error(`فشل (${res.status}): ${await res.text()}`);
+      $("loopLog").textContent = "تم إرسال الحلقة بنجاح. اضغط فحص الحالة أو مراقبة تلقائية.";
+    }
+
+    async function checkRun() {
+      const { base, pat } = repoUrl();
+      const wf = $("ghWorkflow").value.trim() || "agent-loop.yml";
+      const res = await fetch(`${base}/actions/workflows/${wf}/runs?per_page=1`, {
+        headers: { "Authorization": `Bearer ${pat}`, "Accept": "application/vnd.github+json" }
+      });
+      if (!res.ok) throw new Error(`فشل (${res.status}): ${await res.text()}`);
+      const run = (await res.json()).workflow_runs?.[0];
+      if (!run) return ($("loopLog").textContent = "لا توجد تشغيلات."), null;
+      $("loopLog").textContent =
+        `Run #${run.run_number}\nStatus: ${run.status}\nConclusion: ${run.conclusion || "in_progress"}\nBranch: ${run.head_branch}\nURL: ${run.html_url}`;
+      return run;
+    }
+
+    $("btnDispatch").onclick = () => dispatchLoop().catch(e => $("loopLog").textContent = "خطأ: " + e.message);
+    $("btnRunStatus").onclick = () => checkRun().catch(e => $("loopLog").textContent = "خطأ: " + e.message);
+    $("btnCopyLog").onclick = () => navigator.clipboard?.writeText($("loopLog").textContent);
+
+    $("btnWatchRun").onclick = () => {
+      if (watchTimer) {
+        clearInterval(watchTimer); watchTimer = null;
+        $("btnWatchRun").textContent = "مراقبة تلقائية";
+        return;
+      }
+      $("btnWatchRun").textContent = "إيقاف المراقبة";
+      const tick = () => checkRun().then(run => {
+        if (run && run.status === "completed") {
+          clearInterval(watchTimer); watchTimer = null;
+          $("btnWatchRun").textContent = "مراقبة تلقائية";
+        }
+      }).catch(e => $("loopLog").textContent = "خطأ: " + e.message);
+      tick();
+      watchTimer = setInterval(tick, 8000);
+    };
+
+    loadPrefs();
+  </script>
+</body>
+</html>
