@@ -103,14 +103,15 @@
       </div>
       <div class="row">
         <label>Workflow File <input id="ghWorkflow" value="agent-loop.yml" /></label>
-        <label>Max Iterations <input id="loopMaxIters" value="4" /></label>
+        <label>Maximum Planner Steps <input id="loopMaxIters" value="8" inputmode="numeric" /></label>
       </div>
       <div class="row">
         <label>Targets <input id="loopTargets" placeholder="src/main.c,README.md" /></label>
         <label>Check Profile <select id="loopCheck"><option value="none">none — بدون فحص</option><option value="python">python — فحص صياغة Python</option></select></label>
       </div>
-      <label>Instruction (مع إشارة DONE في السكربت)
-        <textarea id="loopInstruction" rows="4" placeholder="صف التعديل المطلوب وفحص الأخطاء..."></textarea>
+      <label>الهدف النهائي للمشروع (يُرسل إلى المخطط والمراجع)
+        <textarea id="loopInstruction" rows="5" placeholder="اشرح النتيجة النهائية المطلوبة، المتطلبات، القيود، ومعايير القبول مرة واحدة..."></textarea>
+      <small style="color:var(--muted)">حدد ملفات TARGETS صراحة. لا تضع مفاتيح API في التوجيه.</small>
       </label>
       <div class="toolbar">
         <button class="primary" id="btnDispatch" type="button">تشغيل الحلقة</button>
@@ -135,7 +136,7 @@
         <label>NVIDIA API Key (للجلسة فقط)
           <input id="nvKey" type="password" placeholder="nvapi-..." autocomplete="off" />
         </label>
-        <label>GitHub PAT (Actions: Write)
+        <label>GitHub PAT (صلاحية Actions: write)
           <input id="ghPat" type="password" placeholder="github_pat_... أو ghp_..." autocomplete="off" />
         </label>
       </div>
@@ -317,7 +318,7 @@
     function repoUrl() {
       const o = $("ghOwner").value.trim(), r = $("ghRepo").value.trim();
       const pat = getGhPat();
-      if (!o || !r || !pat) throw new Error("أدخل Owner و Repo و GitHub PAT في الإعدادات.");
+      if (!o || !r || !pat) throw new Error("أدخل Owner و Repo و PAT محدوداً بصلاحية Actions: write. لا تستخدم مفتاحاً واسع الصلاحيات.");
       return { base: `https://api.github.com/repos/${o}/${r}`, pat };
     }
 
@@ -327,12 +328,12 @@
       const body = {
         ref: $("ghRef").value.trim() || "main",
         inputs: {
-          instruction: $("loopInstruction").value,
+          project_goal: $("loopInstruction").value,
           base_url: $("apiBase").value.trim(),
           model: activeModel(),
           targets: $("loopTargets").value.trim(),
-          check_cmd: $("loopCheck").value.trim(),
-          max_iters: $("loopMaxIters").value.trim() || "4"
+          check_profile: $("loopCheck").value.trim(),
+          max_steps: $("loopMaxIters").value.trim() || "8"
         }
       };
       $("loopLog").textContent = "جاري إرسال التشغيل...";
