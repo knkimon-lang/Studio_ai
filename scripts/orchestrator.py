@@ -187,14 +187,14 @@ def run_checks() -> tuple[bool, str]:
                 cwd=ROOT, capture_output=True, text=True,
                 timeout=600, check=False,
             )
-            logs.append(f"=== {suite} ===\\n{proc.stdout}\\n{proc.stderr}")
+            logs.append(f"=== {suite} ===\n{proc.stdout}\n{proc.stderr}")
             subprocess.run(
                 ["make", "-C", suite, "clean"],
                 cwd=ROOT, capture_output=True, text=True,
                 timeout=60, check=False,
             )
             if proc.returncode != 0:
-                return False, "\\n".join(logs)[-30000:]
+                return False, "\n".join(logs)[-30000:]
 
     if CHECK_PROFILE in {"n64-android-arm64", "n64-full"}:
         ndk_home = env("ANDROID_NDK_HOME") or env("ANDROID_NDK_ROOT")
@@ -215,13 +215,13 @@ def run_checks() -> tuple[bool, str]:
             ],
             cwd=ROOT, capture_output=True, text=True, timeout=1200, check=False,
         )
-        logs.append(f"=== Android ARM64 NDK build ===\\n{proc.stdout}\\n{proc.stderr}")
+        logs.append(f"=== Android ARM64 NDK build ===\n{proc.stdout}\n{proc.stderr}")
         output = libs_dir / "arm64-v8a" / "libretro.so"
         if proc.returncode == 0 and not output.is_file():
-            return False, ("\\n".join(logs) + f"\\nExpected ARM64 output missing: {output}")[-30000:]
+            return False, ("\n".join(logs) + f"\nExpected ARM64 output missing: {output}")[-30000:]
         if proc.returncode != 0:
-            return False, "\\n".join(logs)[-30000:]
-        return True, "\\n".join(logs)[-30000:]
+            return False, "\n".join(logs)[-30000:]
+        return True, "\n".join(logs)[-30000:]
 
     if CHECK_PROFILE == "python":
         files = [p for p in TARGETS if p.endswith(".py") and (ROOT / p).is_file()]
@@ -234,7 +234,7 @@ def run_checks() -> tuple[bool, str]:
             cwd=ROOT, env=env_copy, capture_output=True, text=True,
             timeout=90, check=False,
         )
-        log = (proc.stdout + "\\n" + proc.stderr).strip()
+        log = (proc.stdout + "\n" + proc.stderr).strip()
         return proc.returncode == 0, log or f"py_compile exit code: {proc.returncode}"
     return True, "All configured checks passed."
 
@@ -279,20 +279,20 @@ if PROJECT_PROFILE == "n64-netplay":
 elif PROJECT_PROFILE != "generic":
     raise ValueError(f"Unknown PROJECT_PROFILE: {PROJECT_PROFILE}")
 
-PLANNER_SYSTEM = "\\n\\n".join(filter(None, [
+PLANNER_SYSTEM = "\n\n".join(filter(None, [
     ENGINEERING_CHARTER,
     CREATIVE_PLAYBOOK,
     PROJECT_BRIEF,
     load_prompt("roles/planner.md", "Plan one bounded, evidence-backed implementation task. Return strict JSON."),
 ]))
-EXECUTOR_SYSTEM = "\\n\\n".join(filter(None, [
+EXECUTOR_SYSTEM = "\n\n".join(filter(None, [
     ENGINEERING_CHARTER,
     CREATIVE_PLAYBOOK,
     PROJECT_BRIEF,
     load_prompt("roles/executor.md", "Implement only the current task and output complete authorized file replacements."),
     "Authorized writable files: " + ", ".join(TARGETS),
 ]))
-REVIEWER_SYSTEM = "\\n\\n".join(filter(None, [
+REVIEWER_SYSTEM = "\n\n".join(filter(None, [
     ENGINEERING_CHARTER,
     CREATIVE_PLAYBOOK,
     PROJECT_BRIEF,
