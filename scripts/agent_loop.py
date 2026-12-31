@@ -28,6 +28,11 @@ FILE_BLOCK = re.compile(
 )
 
 
+class NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, new_url):
+        return None
+
+
 def required_env(name: str) -> str:
     value = os.environ.get(name, "").strip()
     if not value:
@@ -56,6 +61,7 @@ parsed_base = urllib.parse.urlparse(BASE_URL)
 if (
     parsed_base.scheme != "https"
     or parsed_base.hostname != "integrate.api.nvidia.com"
+    or parsed_base.port not in {None, 443}
     or parsed_base.username
     or parsed_base.password
     or parsed_base.query
@@ -109,10 +115,11 @@ def call_llm(messages: list[dict[str, str]]) -> str:
         },
         method="POST",
     )
+    opener = urllib.request.build_opener(NoRedirectHandler())
 
     for attempt in range(MAX_RETRIES):
         try:
-            with urllib.request.urlopen(request, timeout=120) as response:
+            with opener.open(request, timeout=120) as response:
                 raw = response.read(MAX_RESPONSE_BYTES + 1)
             if len(raw) > MAX_RESPONSE_BYTES:
                 raise RuntimeError("Model response exceeded the 2 MB safety limit")
