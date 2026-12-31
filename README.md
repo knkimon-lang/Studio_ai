@@ -18,7 +18,8 @@
 ```text
 Studio_ai/
 ├── .github/workflows/agent-loop.yml
-├── scripts/orchestrator.py\n├── scripts/dispatch_cycle.py
+├── scripts/orchestrator.py
+├── scripts/dispatch_cycle.py
 └── prompts/
     ├── engineering-charter.md
     ├── creative-playbook.md
