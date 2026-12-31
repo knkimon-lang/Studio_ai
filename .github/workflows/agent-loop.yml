@@ -64,7 +64,7 @@ jobs:
           git config user.name "ai-loop-bot"
           git config user.email "bot@users.noreply.github.com"
           if [[ -n "$(git status --porcelain)" ]]; then
-            git switch -c "ai/loop-${{ github.run_id }}"
+            git switch -c "ai/loop-${{ github.run_id }}-${{ github.run_attempt }}"
             git add --all
             git commit -m "chore: agent loop update"
             git push --set-upstream origin HEAD
