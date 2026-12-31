@@ -82,12 +82,20 @@ jobs:
           MAX_FIX_ROUNDS: ${{ inputs.max_fix_rounds }}
         run: python3 scripts/orchestrator.py
 
-      - name: Upload review report
+      - name: Capture patch for review, including new files
+        if: always()
+        run: |
+          git add -N --all || true
+          git diff --binary HEAD > /tmp/studio_ai_changes.patch
+
+      - name: Upload review report and patch
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: studio-ai-report-${{ github.run_id }}
-          path: /tmp/studio_ai_report.json
+          path: |
+            /tmp/studio_ai_report.json
+            /tmp/studio_ai_changes.patch
           if-no-files-found: ignore
           retention-days: 14
 
