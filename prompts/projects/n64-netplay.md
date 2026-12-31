@@ -30,6 +30,25 @@ Deliver reliable, low-latency local multiplayer over the same LAN or phone hotsp
 - Keep Android-specific changes guarded and preserve desktop builds.
 - A successful ARM64 compile is not proof of runtime netplay correctness. Runtime validation on at least two Android devices and a real LAN/hotspot is still required for final release claims.
 
+## Existing repository evidence to re-verify
+- The current feature branch already contains substantial work: `libretro/netplay_glue.c`, `netplay/netplay_proto.c`, `netplay/netplay_session.c`, `netplay/netplay_transport_udp.c`, and the `viewport/` subsystem. Do not treat netplay or viewport detection as blank-slate features.
+- The current documentation describes protocol v2, bounded-delay lockstep, generation-aware stale-packet handling, and explicit DEGRADE behavior. Verify the actual source and tests before relying on those claims.
+- The documented native test entry points are `make -C netplay/tests test` and `make -C viewport/tests test`. Inspect the Makefiles and run them; do not rely on historical pass counts.
+- `Makefile.common` wires the netplay and viewport C sources into the core. Confirm that the Android NDK build includes the same sources.
+- `libretro/libretro.c` connects `npgl_begin_frame()`, `npgl_end_frame()`, and the viewport detector to the libretro execution loop. Trace this integration and the controller input plugin before changing semantics.
+- `retro_serialize_size()` currently reports a state size around 16.8 MB in the branch inspected previously. Re-read the current implementation and do not assume the value or infer that rollback is viable from it alone.
+
+## Acceptance criteria
+1. **Network model:** two or more devices on the same LAN/hotspot can discover or connect directly without a cloud relay, and session setup rejects incompatible protocol, ROM identity, or core build.
+2. **Input correctness:** local controller ports and remote player slots are distinct; every frame serves immutable, correctly mapped controller states; malformed, duplicate, reordered, stale-generation, and stale-frame packets cannot corrupt current input.
+3. **Pacing:** bounded-delay lockstep remains deterministic; frame wraparound, 60-vs-30 pacing, packet loss, stall/recovery, and host departure are covered by reproducible tests.
+4. **Lifecycle:** start, join, late join, disconnect, host exit, reset, content unload, and repeated create/destroy paths leave no stale session state, socket, or viewport target.
+5. **Viewport safety:** a game is isolated only when reliable identity and runtime evidence establish a stable player-to-viewport mapping. Unknown, dynamic, custom, contested, or single-screen layouts remain full-screen.
+6. **Single-screen regression:** Super Smash Bros. 64 and other single-screen cases retain the original video composition exactly; netplay changes input only.
+7. **Build compatibility:** ARM64 Android builds; desktop/native builds and other configured ABIs remain intact; no unapproved dependency is added.
+8. **Tests and evidence:** native netplay and viewport test suites pass; Android ARM64 build passes; new behavior has focused regression tests; unperformed two-device/gameplay checks are explicitly listed as NOT RUN.
+9. **Reviewability:** changes are small, source-backed, documented where necessary, and pushed only to a new isolated branch. No merge or protected-branch update occurs.
+
 ## Engineering workflow
 1. Map existing netplay, input, serialization, viewport, ROM database, and libretro callback paths before editing.
 2. Identify existing partial work and avoid duplicating it.
