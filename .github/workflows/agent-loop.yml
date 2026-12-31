@@ -1,73 +1,106 @@
-name: Agent Loop
+name: Studio_ai Autonomous Cycle
 
 on:
   workflow_dispatch:
     inputs:
-      instruction:
-        description: "المطلوب تنفيذه"
+      project_goal:
+        description: "الهدف النهائي للمشروع — اشرحه مرة واحدة"
         required: true
         type: string
       base_url:
-        description: "عنوان NVIDIA API الأساسي"
+        description: "NVIDIA API base URL"
         required: true
+        default: "https://integrate.api.nvidia.com/v1"
         type: string
       model:
-        description: "اسم النموذج"
+        description: "NVIDIA model ID"
         required: true
+        type: string
+      openai_model:
+        description: "OpenAI reviewer model"
+        required: true
+        default: "gpt-4.1-mini"
         type: string
       targets:
-        description: "ملفات مسموح بتعديلها، مفصولة بفاصلة"
+        description: "Explicit allowed file paths, comma-separated"
         required: true
         type: string
-      check_cmd:
-        description: "ملف الفحص الثابت: none أو python (لا يقبل أوامر Shell)"
-        required: false
-        default: "none"
+      check_profile:
+        description: "none or python"
+        required: true
+        default: "python"
+        type: choice
+        options:
+          - python
+          - none
+      max_steps:
+        description: "Maximum planner/execution steps (1-20)"
+        required: true
+        default: "8"
         type: string
-      max_iters:
-        description: "حد أقصى للدورات (1-8)"
-        required: false
-        default: "4"
+      max_fix_rounds:
+        description: "Maximum repair attempts per step (1-5)"
+        required: true
+        default: "3"
         type: string
 
 permissions:
   contents: write
 
 concurrency:
-  group: agent-loop-${{ github.ref }}
+  group: studio-ai-cycle-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  run-loop:
+  autonomous-cycle:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout selected branch
+        uses: actions/checkout@v4
         with:
           ref: ${{ github.ref }}
-      - uses: actions/setup-python@v5
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Execute AI Loop
+
+      - name: Run autonomous cycle
         env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
           AI_API_KEY: ${{ secrets.AI_API_KEY }}
-          BASE_URL: ${{ inputs.base_url }}
-          MODEL: ${{ inputs.model }}
-          INSTRUCTION: ${{ inputs.instruction }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          NVIDIA_BASE_URL: ${{ inputs.base_url }}
+          NVIDIA_MODEL: ${{ inputs.model }}
+          OPENAI_MODEL: ${{ inputs.openai_model }}
+          PROJECT_GOAL: ${{ inputs.project_goal }}
           TARGETS: ${{ inputs.targets }}
-          CHECK_PROFILE: ${{ inputs.check_cmd }}
-          MAX_ITERS: ${{ inputs.max_iters }}
-        run: python3 scripts/agent_loop.py
-      - name: Commit and push changes
+          CHECK_PROFILE: ${{ inputs.check_profile }}
+          MAX_STEPS: ${{ inputs.max_steps }}
+          MAX_FIX_ROUNDS: ${{ inputs.max_fix_rounds }}
+        run: python3 scripts/orchestrator.py
+
+      - name: Upload review report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-ai-report-${{ github.run_id }}
+          path: /tmp/studio_ai_report.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Commit and push completed changes
         if: success()
         run: |
-          git config user.name "ai-loop-bot"
-          git config user.email "bot@users.noreply.github.com"
+          git config user.name "studio-ai-agent"
+          git config user.email "studio-ai-agent@users.noreply.github.com"
           if [[ -n "$(git status --porcelain)" ]]; then
-            git switch -c "ai/loop-${{ github.run_id }}-${{ github.run_attempt }}"
+            git switch -c "ai/cycle-${{ github.run_id }}-${{ github.run_attempt }}"
             git add --all
-            git commit -m "chore: agent loop update"
+            git commit -m "feat: autonomous AI project cycle"
             git push --set-upstream origin HEAD
           else
-            echo "No file changes to commit."
+            echo "No repository changes were produced."
           fi
