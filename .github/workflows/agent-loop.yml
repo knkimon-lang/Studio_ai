@@ -129,7 +129,7 @@ jobs:
 
       - name: Set up Android SDK and NDK
         if: inputs.check_profile == 'n64-android-arm64' || inputs.check_profile == 'n64-full'
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
 
       - name: Install pinned Android NDK
         if: inputs.check_profile == 'n64-android-arm64' || inputs.check_profile == 'n64-full'
