@@ -18,7 +18,7 @@
 ```text
 Studio_ai/
 ├── .github/workflows/agent-loop.yml
-├── scripts/orchestrator.py
+├── scripts/orchestrator.py\n├── scripts/dispatch_cycle.py
 └── prompts/
     ├── engineering-charter.md
     ├── creative-playbook.md
@@ -35,7 +35,7 @@ Studio_ai/
 في مستودع **knkimon-lang/Studio_ai** افتح Settings → Secrets and variables → Actions وأضف:
 
 - `NVIDIA_API_KEY`: مفتاح NVIDIA API.
-- `TARGET_REPO_TOKEN`: رمز GitHub يملك صلاحية Contents: Read and write على المستودع الهدف `knkimon-lang/mupen64plus-libretro-nx`. هذا مطلوب لأن `GITHUB_TOKEN` الافتراضي للـWorkflow لا يملك تلقائياً صلاحية الكتابة إلى مستودع آخر.
+- `KNKIMON`: رمز GitHub يملك صلاحية Contents: Read and write على المستودع الهدف `knkimon-lang/mupen64plus-libretro-nx`. هذا مطلوب لأن `GITHUB_TOKEN` الافتراضي للـWorkflow لا يملك تلقائياً صلاحية الكتابة إلى مستودع آخر.
 
 لا تضع المفاتيح في الملفات أو مدخلات Workflow أو سجلات Actions.
 
@@ -63,6 +63,37 @@ Studio_ai/
 - ابدأ بـ 3–5 خطوات في التشغيل التجريبي، ثم ارفع الحد بعد مراجعة النتائج.
 
 يُنشأ فرع نتيجة جديد باسم `studio-ai/cycle-...` في المستودع الهدف. لا يكتب Workflow إلى `develop` أو `master`، ولا ينفذ دمجاً تلقائياً. حتى التغييرات غير المكتملة قد تُرفع إلى فرع معزول للمراجعة إذا أنتج الوكيل تعديلات قبل التوقف.
+
+
+## تشغيل مستقل من Termux
+
+يوفر `scripts/dispatch_cycle.py` مشغّلاً مستقلاً لا يستدعي NVIDIA مباشرة؛ بل يرسل طلب `workflow_dispatch` إلى GitHub Actions، حيث تعمل دورة NVIDIA الفعلية داخل `orchestrator.py`.
+
+المتطلبات:
+- Python 3.9 أو أحدث، دون مكتبات خارجية.
+- رمز GitHub للمستودع `knkimon-lang/Studio_ai` بصلاحية **Actions: write**. يحتاج الاستعلام عن التشغيل ومراقبته أيضاً إلى صلاحية قراءة Actions.
+- أسرار المستودع `NVIDIA_API_KEY` و`KNKIMON` تبقى داخل GitHub Actions Secrets ولا تُنقل إلى Termux.
+
+مثال تشغيل ومراقبة الدورة الافتراضية:
+
+```bash
+export GH_TOKEN='YOUR_GITHUB_TOKEN'
+python3 scripts/dispatch_cycle.py
+```
+
+إرسال التشغيل دون الانتظار:
+
+```bash
+python3 scripts/dispatch_cycle.py --no-wait
+```
+
+يمكن تغيير حدود الدورة أو الفحص:
+
+```bash
+python3 scripts/dispatch_cycle.py --max-steps 5 --max-fix-rounds 2 --check-profile n64-full
+```
+
+يمنع المشغّل افتراضياً إطلاق دورة ثانية إذا وجد تشغيلًا نشطاً على `main`. لا تستخدم `--allow-concurrent` إلا بعد التحقق من التشغيل السابق. انتهاء مهلة المراقبة لا يلغي تشغيل GitHub؛ يعرض المشغّل رابط التشغيل لمتابعته. بعد اكتماله، يجب مراجعة تقرير NVIDIA والـArtifact وفرع `studio-ai/cycle-...` قبل قبول أي تعديل.
 
 ## Verification profiles
 
