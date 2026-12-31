@@ -1,0 +1,76 @@
+name: Agent Loop
+
+on:
+  workflow_dispatch:
+    inputs:
+      instruction:
+        description: "المطلوب تنفيذه"
+        required: true
+        type: string
+      base_url:
+        description: "مثال: https://integrate.api.nvidia.com/v1"
+        required: true
+        type: string
+      model:
+        description: "اسم النموذج"
+        required: true
+        type: string
+      targets:
+        description: "ملفات مسموح بتعديلها، مفصولة بفاصلة"
+        required: true
+        type: string
+      check_profile:
+        description: "فحص ثابت وآمن"
+        required: false
+        default: "none"
+        type: choice
+        options:
+          - none
+          - python
+      max_iters:
+        description: "حد أقصى للدورات (1-8)"
+        required: false
+        default: "4"
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: agent-loop-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  run-loop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Execute AI Loop
+        env:
+          AI_API_KEY: ${{ secrets.AI_API_KEY }}
+          BASE_URL: ${{ inputs.base_url }}
+          MODEL: ${{ inputs.model }}
+          INSTRUCTION: ${{ inputs.instruction }}
+          TARGETS: ${{ inputs.targets }}
+          CHECK_PROFILE: ${{ inputs.check_profile }}
+          MAX_ITERS: ${{ inputs.max_iters }}
+        run: python3 scripts/agent_loop.py
+      - name: Commit and push changes
+        if: success()
+        run: |
+          git config user.name "ai-loop-bot"
+          git config user.email "bot@users.noreply.github.com"
+          if [[ -n "$(git status --porcelain)" ]]; then
+            git switch -c "ai/loop-${{ github.run_id }}"
+            git add --all
+            git commit -m "chore: agent loop update"
+            git push --set-upstream origin HEAD
+          else
+            echo "No file changes to commit."
+          fi
