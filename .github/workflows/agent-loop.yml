@@ -132,7 +132,7 @@ jobs:
         uses: android-actions/setup-android@v3
 
       - name: Install pinned Android NDK
-        if: inputs.check_profile == 'n64-android-arm64'
+        if: inputs.check_profile == 'n64-android-arm64' || inputs.check_profile == 'n64-full'
         run: |
           set -euo pipefail
           sdkmanager "ndk;26.1.10909125"
