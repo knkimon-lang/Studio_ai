@@ -50,8 +50,8 @@ if not 1 <= MAX_STEPS <= 20:
     raise ValueError("MAX_STEPS must be between 1 and 20")
 if not 1 <= MAX_FIX_ROUNDS <= 5:
     raise ValueError("MAX_FIX_ROUNDS must be between 1 and 5")
-if CHECK_PROFILE not in {"none", "python", "n64-android-arm64"}:
-    raise ValueError("CHECK_PROFILE must be none, python, or n64-android-arm64")
+if CHECK_PROFILE not in {"none", "python", "n64-android-arm64", "n64-full"}:
+    raise ValueError("CHECK_PROFILE must be none, python, n64-android-arm64, or n64-full")
 
 parsed = urllib.parse.urlparse(NVIDIA_BASE)
 if (parsed.scheme != "https" or parsed.hostname != "integrate.api.nvidia.com"
@@ -178,7 +178,25 @@ def apply_response(reply: str) -> list[str]:
 def run_checks() -> tuple[bool, str]:
     if CHECK_PROFILE == "none":
         return True, "No automated check selected; reviewer must not claim tests passed."
-    if CHECK_PROFILE == "n64-android-arm64":
+
+    logs = []
+    if CHECK_PROFILE == "n64-full":
+        for suite in ("netplay/tests", "viewport/tests"):
+            proc = subprocess.run(
+                ["make", "-C", suite, "test"],
+                cwd=ROOT, capture_output=True, text=True,
+                timeout=600, check=False,
+            )
+            logs.append(f"=== {suite} ===\\n{proc.stdout}\\n{proc.stderr}")
+            subprocess.run(
+                ["make", "-C", suite, "clean"],
+                cwd=ROOT, capture_output=True, text=True,
+                timeout=60, check=False,
+            )
+            if proc.returncode != 0:
+                return False, "\\n".join(logs)[-30000:]
+
+    if CHECK_PROFILE in {"n64-android-arm64", "n64-full"}:
         ndk_home = env("ANDROID_NDK_HOME") or env("ANDROID_NDK_ROOT")
         if not ndk_home:
             return False, "ANDROID_NDK_HOME is not configured; ARM64 NDK build cannot run."
@@ -197,23 +215,28 @@ def run_checks() -> tuple[bool, str]:
             ],
             cwd=ROOT, capture_output=True, text=True, timeout=1200, check=False,
         )
-        log = (proc.stdout + "\\n" + proc.stderr).strip()
+        logs.append(f"=== Android ARM64 NDK build ===\\n{proc.stdout}\\n{proc.stderr}")
         output = libs_dir / "arm64-v8a" / "libretro.so"
         if proc.returncode == 0 and not output.is_file():
-            return False, (log + f"\\nExpected ARM64 output missing: {output}").strip()
-        return proc.returncode == 0, log or f"ndk-build exit code: {proc.returncode}"
-    files = [p for p in TARGETS if p.endswith(".py") and (ROOT / p).is_file()]
-    if not files:
-        return True, "Python syntax check skipped: no targeted Python files."
-    env_copy = dict(os.environ)
-    env_copy["PYTHONPYCACHEPREFIX"] = "/tmp/studio-ai-pycache"
-    proc = subprocess.run(
-        [sys.executable, "-m", "py_compile", *files],
-        cwd=ROOT, env=env_copy, capture_output=True, text=True,
-        timeout=90, check=False,
-    )
-    log = (proc.stdout + "\\n" + proc.stderr).strip()
-    return proc.returncode == 0, log or f"py_compile exit code: {proc.returncode}"
+            return False, ("\\n".join(logs) + f"\\nExpected ARM64 output missing: {output}")[-30000:]
+        if proc.returncode != 0:
+            return False, "\\n".join(logs)[-30000:]
+        return True, "\\n".join(logs)[-30000:]
+
+    if CHECK_PROFILE == "python":
+        files = [p for p in TARGETS if p.endswith(".py") and (ROOT / p).is_file()]
+        if not files:
+            return True, "Python syntax check skipped: no targeted Python files."
+        env_copy = dict(os.environ)
+        env_copy["PYTHONPYCACHEPREFIX"] = "/tmp/studio-ai-pycache"
+        proc = subprocess.run(
+            [sys.executable, "-m", "py_compile", *files],
+            cwd=ROOT, env=env_copy, capture_output=True, text=True,
+            timeout=90, check=False,
+        )
+        log = (proc.stdout + "\\n" + proc.stderr).strip()
+        return proc.returncode == 0, log or f"py_compile exit code: {proc.returncode}"
+    return True, "All configured checks passed."
 
 def git_diff() -> str:
     proc = subprocess.run(
