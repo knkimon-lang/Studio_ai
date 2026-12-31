@@ -100,7 +100,7 @@ jobs:
         with:
           repository: ${{ inputs.target_repository }}
           ref: ${{ inputs.target_ref }}
-          token: ${{ secrets.TARGET_REPO_TOKEN }}
+          token: ${{ secrets.KNKIMON }}
           path: target
           fetch-depth: 0
 
