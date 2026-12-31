@@ -93,6 +93,7 @@ jobs:
           test -s studio-ai/prompts/roles/executor.md
           test -s studio-ai/prompts/roles/reviewer.md
           test -s studio-ai/prompts/projects/n64-netplay.md
+          test -s studio-ai/prompts/projects/n64-forge-vision.md
 
       - name: Checkout target project
         id: target
