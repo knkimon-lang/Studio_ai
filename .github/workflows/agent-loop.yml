@@ -15,6 +15,7 @@ on:
       model:
         description: "NVIDIA model ID used for planning, execution and review"
         required: true
+        default: "deepseek-ai/deepseek-v4-flash"
         type: string
       targets:
         description: "Explicit allowed file paths, comma-separated"
