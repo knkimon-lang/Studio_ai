@@ -40,7 +40,7 @@ BASE_URL = required_env("BASE_URL").rstrip("/")
 MODEL = required_env("MODEL")
 INSTRUCTION = required_env("INSTRUCTION")
 RAW_TARGETS = required_env("TARGETS")
-CHECK_PROFILE = os.environ.get("CHECK_PROFILE", "none").strip().lower()
+CHECK_PROFILE = os.environ.get("CHECK_PROFILE", "none").strip().lower() or "none"
 
 try:
     MAX_ITERS = int(os.environ.get("MAX_ITERS", "4"))
@@ -50,7 +50,7 @@ except ValueError as exc:
 if not 1 <= MAX_ITERS <= 8:
     raise ValueError("MAX_ITERS must be between 1 and 8")
 if CHECK_PROFILE not in {"none", "python"}:
-    raise ValueError("CHECK_PROFILE must be 'none' or 'python'")
+    raise ValueError("Check profile must be 'none' or 'python'")
 
 parsed_base = urllib.parse.urlparse(BASE_URL)
 if (
