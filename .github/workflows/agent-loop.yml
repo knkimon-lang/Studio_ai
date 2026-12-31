@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       base_url:
-        description: "مثال: https://integrate.api.nvidia.com/v1"
+        description: "عنوان NVIDIA API الأساسي"
         required: true
         type: string
       model:
@@ -19,14 +19,11 @@ on:
         description: "ملفات مسموح بتعديلها، مفصولة بفاصلة"
         required: true
         type: string
-      check_profile:
-        description: "فحص ثابت وآمن"
+      check_cmd:
+        description: "ملف الفحص الثابت: none أو python (لا يقبل أوامر Shell)"
         required: false
         default: "none"
-        type: choice
-        options:
-          - none
-          - python
+        type: string
       max_iters:
         description: "حد أقصى للدورات (1-8)"
         required: false
@@ -58,7 +55,7 @@ jobs:
           MODEL: ${{ inputs.model }}
           INSTRUCTION: ${{ inputs.instruction }}
           TARGETS: ${{ inputs.targets }}
-          CHECK_PROFILE: ${{ inputs.check_profile }}
+          CHECK_PROFILE: ${{ inputs.check_cmd }}
           MAX_ITERS: ${{ inputs.max_iters }}
         run: python3 scripts/agent_loop.py
       - name: Commit and push changes
