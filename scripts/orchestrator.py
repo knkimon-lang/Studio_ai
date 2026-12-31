@@ -248,6 +248,7 @@ def load_prompt(relative: str, fallback: str = "") -> str:
     return fallback
 
 ENGINEERING_CHARTER = load_prompt("engineering-charter.md")
+CREATIVE_PLAYBOOK = load_prompt("creative-playbook.md")
 PROJECT_PROFILE = env("PROJECT_PROFILE", "generic").lower()
 PROJECT_BRIEF = ""
 if PROJECT_PROFILE == "n64-netplay":
@@ -257,17 +258,20 @@ elif PROJECT_PROFILE != "generic":
 
 PLANNER_SYSTEM = "\\n\\n".join(filter(None, [
     ENGINEERING_CHARTER,
+    CREATIVE_PLAYBOOK,
     PROJECT_BRIEF,
     load_prompt("roles/planner.md", "Plan one bounded, evidence-backed implementation task. Return strict JSON."),
 ]))
 EXECUTOR_SYSTEM = "\\n\\n".join(filter(None, [
     ENGINEERING_CHARTER,
+    CREATIVE_PLAYBOOK,
     PROJECT_BRIEF,
     load_prompt("roles/executor.md", "Implement only the current task and output complete authorized file replacements."),
     "Authorized writable files: " + ", ".join(TARGETS),
 ]))
 REVIEWER_SYSTEM = "\\n\\n".join(filter(None, [
     ENGINEERING_CHARTER,
+    CREATIVE_PLAYBOOK,
     PROJECT_BRIEF,
     load_prompt("roles/reviewer.md", "Review the actual diff and checks skeptically. Return strict JSON and never invent evidence."),
 ]))
