@@ -13,13 +13,8 @@ on:
         default: "https://integrate.api.nvidia.com/v1"
         type: string
       model:
-        description: "NVIDIA model ID"
+        description: "NVIDIA model ID used for planning, execution and review"
         required: true
-        type: string
-      openai_model:
-        description: "OpenAI reviewer model"
-        required: true
-        default: "gpt-4.1-mini"
         type: string
       targets:
         description: "Explicit allowed file paths, comma-separated"
@@ -34,7 +29,7 @@ on:
           - python
           - none
       max_steps:
-        description: "Maximum planner/execution steps (1-20)"
+        description: "Maximum planner/execution/review cycles (1-20)"
         required: true
         default: "8"
         type: string
@@ -67,14 +62,12 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run autonomous cycle
+      - name: Run NVIDIA autonomous cycle
         env:
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
           AI_API_KEY: ${{ secrets.AI_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           NVIDIA_BASE_URL: ${{ inputs.base_url }}
           NVIDIA_MODEL: ${{ inputs.model }}
-          OPENAI_MODEL: ${{ inputs.openai_model }}
           PROJECT_GOAL: ${{ inputs.project_goal }}
           TARGETS: ${{ inputs.targets }}
           CHECK_PROFILE: ${{ inputs.check_profile }}
@@ -82,7 +75,7 @@ jobs:
           MAX_FIX_ROUNDS: ${{ inputs.max_fix_rounds }}
         run: python3 scripts/orchestrator.py
 
-      - name: Capture patch for review, including new files
+      - name: Capture patch including new files
         if: always()
         run: |
           git add -N --all || true
@@ -107,7 +100,7 @@ jobs:
           if [[ -n "$(git status --porcelain)" ]]; then
             git switch -c "ai/cycle-${{ github.run_id }}-${{ github.run_attempt }}"
             git add --all
-            git commit -m "feat: autonomous AI project cycle"
+            git commit -m "feat: NVIDIA autonomous project cycle"
             git push --set-upstream origin HEAD
           else
             echo "No repository changes were produced."
