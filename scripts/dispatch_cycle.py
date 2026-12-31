@@ -135,6 +135,7 @@ def main() -> int:
     print(f"الفحص: {args.check_profile} | الخطوات: {args.max_steps} | الإصلاح: {args.max_fix_rounds}")
 
     existing = workflow_runs(token)
+    previous_run_ids = {run.get("id") for run in existing}
     active = [run for run in existing
               if run.get("head_branch") == DEFAULT_REF
               and run.get("status") in ACTIVE_STATUSES]
@@ -175,7 +176,10 @@ def main() -> int:
                 run for run in candidates
                 if run.get("head_branch") == DEFAULT_REF
                 and run.get("event") == "workflow_dispatch"
-                and run.get("created_at", "") >= started_at.isoformat(timespec="seconds")
+                and run.get("id") not in previous_run_ids
+                and run.get("created_at")
+                and datetime.fromisoformat(run["created_at"].replace("Z", "+00:00"))
+                    >= started_at
             ]
             if matches:
                 run_id = matches[0].get("id")
