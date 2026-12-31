@@ -7,6 +7,24 @@ on:
         description: "الهدف النهائي للمشروع — اشرحه مرة واحدة"
         required: true
         type: string
+      target_repository:
+        description: "المستودع المستهدف"
+        required: true
+        default: "knkimon-lang/mupen64plus-libretro-nx"
+        type: string
+      target_ref:
+        description: "فرع العمل الحالي الذي ستُبنى منه فرع نتيجة معزول"
+        required: true
+        default: "n64-local-netplay"
+        type: string
+      project_profile:
+        description: "Engineering prompt profile"
+        required: true
+        default: "n64-netplay"
+        type: choice
+        options:
+          - n64-netplay
+          - generic
       base_url:
         description: "NVIDIA API base URL"
         required: true
@@ -18,21 +36,22 @@ on:
         default: "deepseek-ai/deepseek-v4-flash"
         type: string
       targets:
-        description: "Explicit allowed file paths, comma-separated"
+        description: "Exact writable repository paths, comma-separated"
         required: true
         type: string
       check_profile:
-        description: "none or python"
+        description: "Automated verification profile"
         required: true
-        default: "python"
+        default: "n64-android-arm64"
         type: choice
         options:
+          - n64-android-arm64
           - python
           - none
       max_steps:
         description: "Maximum planner/execution/review cycles (1-20)"
         required: true
-        default: "8"
+        default: "10"
         type: string
       max_fix_rounds:
         description: "Maximum repair attempts per step (1-5)"
@@ -41,7 +60,7 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: studio-ai-cycle-${{ github.ref }}
@@ -50,37 +69,80 @@ concurrency:
 jobs:
   autonomous-cycle:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
-      - name: Checkout selected branch
+      - name: Checkout Studio_ai agent and prompt library
         uses: actions/checkout@v4
         with:
+          repository: ${{ github.repository }}
           ref: ${{ github.ref }}
+          path: studio-ai
+          persist-credentials: false
+
+      - name: Checkout target project
+        id: target
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.target_repository }}
+          ref: ${{ inputs.target_ref }}
+          token: ${{ secrets.TARGET_REPO_TOKEN }}
+          path: target
           fetch-depth: 0
+
+      - name: Validate target boundary
+        env:
+          TARGET_REPOSITORY: ${{ inputs.target_repository }}
+          TARGET_REF: ${{ inputs.target_ref }}
+          PROJECT_PROFILE: ${{ inputs.project_profile }}
+        run: |
+          set -euo pipefail
+          if [[ "$TARGET_REF" == "develop" || "$TARGET_REF" == "master" ]]; then
+            echo "::error::Protected branches develop and master are never valid work refs."
+            exit 1
+          fi
+          if [[ "$PROJECT_PROFILE" == "n64-netplay" && "$TARGET_REPOSITORY" != "knkimon-lang/mupen64plus-libretro-nx" ]]; then
+            echo "::error::The n64-netplay profile only supports knkimon-lang/mupen64plus-libretro-nx."
+            exit 1
+          fi
+          test -f target/libretro/jni/Android.mk
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
+      - name: Set up Android SDK and NDK
+        if: inputs.check_profile == 'n64-android-arm64'
+        uses: android-actions/setup-android@v3
+
+      - name: Install pinned Android NDK
+        if: inputs.check_profile == 'n64-android-arm64'
+        run: |
+          set -euo pipefail
+          sdkmanager "ndk;26.1.10909125"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/26.1.10909125" >> "$GITHUB_ENV"
+
       - name: Run NVIDIA autonomous cycle
+        id: agent
+        working-directory: target
         env:
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
-          AI_API_KEY: ${{ secrets.AI_API_KEY }}
           NVIDIA_BASE_URL: ${{ inputs.base_url }}
           NVIDIA_MODEL: ${{ inputs.model }}
           PROJECT_GOAL: ${{ inputs.project_goal }}
+          PROJECT_PROFILE: ${{ inputs.project_profile }}
+          STUDIO_AI_HOME: ${{ github.workspace }}/studio-ai
           TARGETS: ${{ inputs.targets }}
           CHECK_PROFILE: ${{ inputs.check_profile }}
           MAX_STEPS: ${{ inputs.max_steps }}
           MAX_FIX_ROUNDS: ${{ inputs.max_fix_rounds }}
-        run: python3 scripts/orchestrator.py
+        run: python3 ../studio-ai/scripts/orchestrator.py
 
-      - name: Capture patch including new files
-        if: always()
+      - name: Capture target patch
+        if: always() && steps.target.outcome == 'success'
         run: |
-          git add -N --all || true
-          git diff --binary HEAD > /tmp/studio_ai_changes.patch
+          git -C target add -N --all || true
+          git -C target diff --binary HEAD > /tmp/studio_ai_changes.patch
 
       - name: Upload review report and patch
         if: always()
@@ -93,16 +155,20 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Commit and push completed changes
-        if: success()
+      - name: Push isolated review branch (never merge)
+        if: always() && steps.target.outcome == 'success' && steps.agent.outcome != 'skipped'
+        working-directory: target
         run: |
-          git config user.name "studio-ai-agent"
-          git config user.email "studio-ai-agent@users.noreply.github.com"
+          set -euo pipefail
           if [[ -n "$(git status --porcelain)" ]]; then
-            git switch -c "ai/cycle-${{ github.run_id }}-${{ github.run_attempt }}"
+            git config user.name "studio-ai-agent"
+            git config user.email "studio-ai-agent@users.noreply.github.com"
+            branch="studio-ai/cycle-${{ github.run_id }}-${{ github.run_attempt }}"
+            git switch -c "$branch"
             git add --all
-            git commit -m "feat: NVIDIA autonomous project cycle"
-            git push --set-upstream origin HEAD
+            git commit -m "studio-ai: autonomous N64 project cycle"
+            git push --set-upstream origin "$branch"
+            echo "Pushed isolated review branch: $branch" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "No repository changes were produced."
+            echo "No target repository changes were produced."
           fi
