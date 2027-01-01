@@ -464,6 +464,14 @@ def main() -> int:
             final_review=f"Reached MAX_STEPS={MAX_STEPS}; goal completion was not proven.",
         )
         return 1
+    except Exception as exc:
+        report.update(
+            decision="error",
+            error_type=type(exc).__name__,
+            final_review=f"Cycle stopped safely: {exc}",
+            completion_signal="",
+        )
+        return 2
     finally:
         write_report(report)
 
