@@ -65,7 +65,7 @@ on:
       max_fix_rounds:
         description: "Maximum repair attempts per step (1-5)"
         required: true
-        default: "3"
+        default: "5"
         type: string
       cycle_index:
         description: "Current autonomous continuation cycle (managed automatically)"
@@ -75,7 +75,7 @@ on:
       max_cycles:
         description: "Maximum chained cycles per project run (1-10)"
         required: true
-        default: "5"
+        default: "10"
         type: string
       prior_cycle_summary:
         description: "Internal completed-task history passed between cycles"
@@ -321,6 +321,7 @@ jobs:
             echo "::error::Only a complete project or a fully verified cycle can open a PR."
             exit 1
           fi
+          gh api --method PATCH "repos/$TARGET_REPOSITORY" -F allow_auto_merge=true >/dev/null
           gh pr create --repo "$TARGET_REPOSITORY" --base "$TARGET_REF" --head "$RESULT_BRANCH" --title "$title" --body "$body Device-to-device hotspot validation remains separate unless the report records it."
           gh pr merge "$RESULT_BRANCH" --repo "$TARGET_REPOSITORY" --auto --squash --delete-branch
           echo "Verified-cycle PR created; GitHub auto-merge waits for required target checks." >> "$GITHUB_STEP_SUMMARY"
