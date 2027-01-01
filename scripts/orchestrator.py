@@ -21,7 +21,10 @@ MAX_SCORE = 100
 PASS_SCORE = 95
 COMPLETION_SIGNAL = "STUDIO_AI_COMPLETE"
 FENCE = chr(96) * 3
-from response_parser import ResponseFormatError, parse_file_blocks
+try:
+    from .response_parser import ResponseFormatError, parse_file_blocks
+except ImportError:  # direct script execution from the target repository
+    from response_parser import ResponseFormatError, parse_file_blocks
 PROTECTED_DIRS = {".git", ".github", "__pycache__", ".venv", "venv", "node_modules"}
 PROTECTED_FILES = {".env", ".env.local", ".env.production", "agent_loop.py", "orchestrator.py"}
 
@@ -269,8 +272,7 @@ def response_diagnostics(reply: str) -> dict:
     scrubbed = re.sub(r"(?i)(api[_-]?key|token|authorization)(\s*[:=]\s*)[^\s,;]+", r"\1\2[REDACTED]", scrubbed)
     return {"response_chars": len(reply),
             "response_sha256": hashlib.sha256(reply.encode("utf-8", errors="replace")).hexdigest(),
-            "file_headers": len(re.findall(r"(?m)^### FILE:", reply)),
-            "response_preview": scrubbed[:600]}
+            "file_headers": len(re.findall(r"(?m)^### FILE:", reply))}
 
 def run_checks() -> tuple[bool, str]:
     if CHECK_PROFILE == "none":
