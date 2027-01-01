@@ -1,0 +1,54 @@
+name: Continue bounded Studio_ai project cycles
+
+on:
+  workflow_run:
+    workflows: ["Studio_ai Autonomous Cycle"]
+    types: [completed]
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: studio-ai-continuation-\${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  continue:
+    if: >-
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.event == 'workflow_dispatch' &&
+      github.event.workflow_run.conclusion != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Download previous cycle report
+        env:
+          GH_TOKEN: \${{ github.token }}
+          PREVIOUS_RUN_ID: \${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/previous-cycle
+          gh run download "$PREVIOUS_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --name "studio-ai-report-$PREVIOUS_RUN_ID" --dir /tmp/previous-cycle
+          test -s /tmp/previous-cycle/studio_ai_report.json
+          test -f /tmp/previous-cycle/studio_ai_changes.patch
+
+      - name: Dispatch next cycle only when safe progress exists
+        env:
+          GITHUB_TOKEN: \${{ github.token }}
+          GITHUB_REPOSITORY: \${{ github.repository }}
+          PREVIOUS_RUN_ID: \${{ github.event.workflow_run.id }}
+          PREVIOUS_RUN_ATTEMPT: \${{ github.event.workflow_run.run_attempt }}
+          PREVIOUS_REPORT: /tmp/previous-cycle/studio_ai_report.json
+          PREVIOUS_PATCH: /tmp/previous-cycle/studio_ai_changes.patch
+        run: python scripts/continue_cycle.py
