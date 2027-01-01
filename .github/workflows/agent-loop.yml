@@ -270,8 +270,8 @@ jobs:
           completion_signal="$(python3 -c 'import json; print(json.load(open("/tmp/studio_ai_report.json", encoding="utf-8")).get("completion_signal", ""))')"
           test "$report_decision" = "complete"
           test "$completion_signal" = "STUDIO_AI_COMPLETE"
-          gh pr create --repo "$TARGET_REPOSITORY" --base "$TARGET_REF" --head "$RESULT_BRANCH" \\
-            --title "Studio_ai: verified N64 Netplay completion" \\
+          gh pr create --repo "$TARGET_REPOSITORY" --base "$TARGET_REF" --head "$RESULT_BRANCH" \
+            --title "Studio_ai: verified N64 Netplay completion" \
             --body "Studio_ai reported STUDIO_AI_COMPLETE after its configured automated checks and reviewer acceptance gates passed. Review the run artifact and CI evidence. Device-to-device hotspot validation remains explicitly separate unless recorded in the report."
           gh pr merge "$RESULT_BRANCH" --repo "$TARGET_REPOSITORY" --auto --squash --delete-branch
           echo "Completion PR created; GitHub auto-merge is enabled and will wait for required branch checks." >> "$GITHUB_STEP_SUMMARY"
