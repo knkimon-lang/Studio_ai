@@ -393,6 +393,7 @@ REVIEWER_SYSTEM = "\n\n".join(filter(None, [
 ]))
 
 def main() -> int:
+    global SELECTED_NVIDIA_MODEL
     report = {
         "goal": GOAL, "targets": TARGETS, "steps": [],
         "completed_steps": 0, "decision": "in_progress",
@@ -401,6 +402,7 @@ def main() -> int:
     history = []
     try:
         selected_model = validate_nvidia_model()
+        SELECTED_NVIDIA_MODEL = selected_model
         report.update(nvidia_model=selected_model, nvidia_preflight="passed")
         plan = parse_json_reply(call_nvidia([
             {"role": "system", "content": PLANNER_SYSTEM},
