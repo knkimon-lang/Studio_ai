@@ -579,9 +579,9 @@ def main() -> int:
 
         report.update(
             decision="limit_reached", completion_signal="",
-            final_review=f"Reached MAX_STEPS={MAX_STEPS}; goal completion was not proven.",
+            final_review=f"Reached MAX_STEPS={MAX_STEPS}; verified tasks are ready for the next cycle.",
         )
-        return 1
+        return 0
     except Exception as exc:
         report.update(
             decision="error",

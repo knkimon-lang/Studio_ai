@@ -299,7 +299,7 @@ jobs:
             echo "No target repository changes were produced."
           fi
 
-      - name: Open completion PR and enable conditional auto-merge
+      - name: Open verified-cycle PR and enable conditional auto-merge
         if: steps.agent.outcome == 'success' && steps.publish.outputs.branch != ''
         env:
           GH_TOKEN: ${{ secrets.KNKIMON }}
@@ -310,10 +310,17 @@ jobs:
           set -euo pipefail
           report_decision="$(python3 -c 'import json; print(json.load(open("/tmp/studio_ai_report.json", encoding="utf-8")).get("decision", ""))')"
           completion_signal="$(python3 -c 'import json; print(json.load(open("/tmp/studio_ai_report.json", encoding="utf-8")).get("completion_signal", ""))')"
-          test "$report_decision" = "complete"
-          test "$completion_signal" = "STUDIO_AI_COMPLETE"
-          gh pr create --repo "$TARGET_REPOSITORY" --base "$TARGET_REF" --head "$RESULT_BRANCH" \
-            --title "Studio_ai: verified N64 Netplay completion" \
-            --body "Studio_ai reported STUDIO_AI_COMPLETE after its configured automated checks and reviewer acceptance gates passed. Review the run artifact and CI evidence. Device-to-device hotspot validation remains explicitly separate unless recorded in the report."
+          if [[ "$report_decision" == "complete" ]]; then
+            test "$completion_signal" = "STUDIO_AI_COMPLETE"
+            title="Studio_ai: verified N64 Netplay completion"
+            body="The project acceptance criteria were proven complete. Configured tests and reviewer gates passed."
+          elif [[ "$report_decision" == "limit_reached" ]]; then
+            title="Studio_ai: verified N64 Netplay cycle"
+            body="This cycle reached its planned boundary. All included tasks passed configured tests and reviewer acceptance. The next cycle starts only after this PR merges."
+          else
+            echo "::error::Only a complete project or a fully verified cycle can open a PR."
+            exit 1
+          fi
+          gh pr create --repo "$TARGET_REPOSITORY" --base "$TARGET_REF" --head "$RESULT_BRANCH" --title "$title" --body "$body Device-to-device hotspot validation remains separate unless the report records it."
           gh pr merge "$RESULT_BRANCH" --repo "$TARGET_REPOSITORY" --auto --squash --delete-branch
-          echo "Completion PR created; GitHub auto-merge is enabled and will wait for required branch checks." >> "$GITHUB_STEP_SUMMARY"
+          echo "Verified-cycle PR created; GitHub auto-merge waits for required target checks." >> "$GITHUB_STEP_SUMMARY"

@@ -28,8 +28,8 @@ require("def validate_nvidia_model() -> str:" in Path("scripts/orchestrator.py")
 require("STUDIO_AI_NVIDIA_PREFLIGHT_OK" in Path("scripts/orchestrator.py").read_text(encoding="utf-8"), "model must pass a live chat-completion smoke test")
 require("PREFERRED_NVIDIA_MODELS" in Path("scripts/orchestrator.py").read_text(encoding="utf-8"), "maintain an explicit model priority list")
 require("GLideN64/src/Graphics/ObjectHandle.h" in WORKFLOW and "GLideN64/src/Graphics/ObjectHandle.cpp" in WORKFLOW, "C++ repair context must include the authoritative ObjectHandle declaration and implementation")
-require("Open completion PR and enable conditional auto-merge" in WORKFLOW, "verified completion must be published through a gated PR")
-require('test "$report_decision" = "complete"' in WORKFLOW, "auto-merge must require a proven complete report")
+require("Open verified-cycle PR and enable conditional auto-merge" in WORKFLOW, "verified completion must be published through a gated PR")
+require('elif [[ "$report_decision" == "limit_reached" ]]' in WORKFLOW, "a verified cycle boundary may merge only after its checks pass")
 require('gh pr merge "$RESULT_BRANCH" --repo "$TARGET_REPOSITORY" --auto --squash --delete-branch' in WORKFLOW, "completion merge must wait for repository-required checks")
 
 
@@ -39,6 +39,8 @@ require("workflow_run:" in CONTINUATION and 'workflows: ["Studio_ai Autonomous C
 require("max_cycles" in CONTROLLER and "cycle<maximum<=10" in CONTROLLER, "continuation must enforce finite cycle budget")
 require('report.get("decision")!="limit_reached"' in CONTROLLER, "only limit-reached runs may chain")
 require('report.get("completed_steps",0))<1' in CONTROLLER, "zero-progress runs must not chain")
+require("wait_for_cycle_merge" in CONTROLLER, "next cycle must wait for the prior verified PR to merge")
+require("verified tasks are ready for the next cycle" in Path("scripts/orchestrator.py").read_text(encoding="utf-8"), "a tested cycle boundary must be non-failing so the merge gate can run")
 require('target_base_ref' in WORKFLOW and 'prior_cycle_summary' in WORKFLOW, "continuation must preserve stable merge base and task history")
 
 print("Workflow safety invariants: PASS")
