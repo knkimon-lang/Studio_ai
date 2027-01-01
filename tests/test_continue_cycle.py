@@ -45,25 +45,25 @@ class ContinuationTests(unittest.TestCase):
         value["decision"] = "blocked"
         self.assertIsNone(build_next_inputs(value, False, False))
         value["decision"] = "complete"
-        self.assertIsNone(build_next_inputs(value, True))
+        self.assertIsNone(build_next_inputs(value, True, True))
 
     def test_zero_progress_does_not_chain(self):
         value = report()
         value["completed_steps"] = 0
-        self.assertIsNone(build_next_inputs(value, True))
+        self.assertIsNone(build_next_inputs(value, True, True))
 
     def test_budget_stops(self):
         value = report()
         value["cycle_index"] = 5
-        self.assertIsNone(build_next_inputs(value, True))
+        self.assertIsNone(build_next_inputs(value, True, True))
 
     def test_protected_or_untrusted_target_stops(self):
         value = report()
         value["target_ref"] = "develop"
-        self.assertIsNone(build_next_inputs(value, True))
+        self.assertIsNone(build_next_inputs(value, True, True))
         value = report()
         value["target_repository"] = "bad/repo"
-        self.assertIsNone(build_next_inputs(value, True))
+        self.assertIsNone(build_next_inputs(value, True, True))
 
 
 if __name__ == "__main__":
