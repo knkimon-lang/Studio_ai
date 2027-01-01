@@ -23,4 +23,8 @@ require('git check-ref-format --branch "$TARGET_REF"' in WORKFLOW, "validate tar
 require('if [[ "$TARGET_REF" == "develop" || "$TARGET_REF" == "master" ]]' in WORKFLOW, "protect develop and master")
 require(artifact < upload, "create a diagnostic report before artifact upload")
 require('report.write_text(json.dumps(payload' in WORKFLOW, "write fallback report when agent never starts")
+require('default: "auto"' in WORKFLOW, "NVIDIA model must default to live auto-selection")
+require("def validate_nvidia_model() -> str:" in Path("scripts/orchestrator.py").read_text(encoding="utf-8"), "model preflight must select and return an exact model")
+require("STUDIO_AI_NVIDIA_PREFLIGHT_OK" in Path("scripts/orchestrator.py").read_text(encoding="utf-8"), "model must pass a live chat-completion smoke test")
+require("PREFERRED_NVIDIA_MODELS" in Path("scripts/orchestrator.py").read_text(encoding="utf-8"), "maintain an explicit model priority list")
 print("Workflow safety invariants: PASS")
