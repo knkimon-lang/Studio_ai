@@ -40,7 +40,7 @@ on:
         description: "Verified N64 source, protocol, viewport and test files allowed for editing"
         required: true
         default: >-
-          Makefile.common,libretro/libretro.c,libretro/netplay_glue.c,libretro/netplay_glue.h,netplay/netplay_proto.c,netplay/netplay_proto.h,netplay/netplay_session.c,netplay/netplay_session.h,netplay/netplay_transport.h,netplay/netplay_transport_udp.c,netplay/README.md,netplay/tests/loopback_transport.c,netplay/tests/loopback_transport.h,netplay/tests/test_netplay_proto.c,netplay/tests/test_netplay_session.c,netplay/tests/test_netplay_loopback.c,netplay/tests/test_netplay_advanced.c,netplay/tests/Makefile,viewport/viewport.h,viewport/viewport_internal.h,viewport/viewport_id.c,viewport/viewport_profiles.c,viewport/viewport_detect.c,viewport/viewport_api.c,viewport/netplay_viewport.c,viewport/netplay_viewport.h,viewport/viewport_identity.c,viewport/viewport_identity.h,viewport/viewport_isolation.c,viewport/viewport_isolation.h,viewport/README.md,viewport/COMPATIBILITY.md,viewport/tests/test_viewport.c,viewport/tests/test_netplay_viewport.c,viewport/tests/test_viewport_identity.c,viewport/tests/test_viewport_isolation.c,viewport/tests/Makefile,GLideN64/src/ViewportDetector.h,GLideN64/src/ViewportDetector.cpp
+          Makefile.common,libretro/libretro.c,libretro/netplay_glue.c,libretro/netplay_glue.h,netplay/netplay_proto.c,netplay/netplay_proto.h,netplay/netplay_session.c,netplay/netplay_session.h,netplay/netplay_transport.h,netplay/netplay_transport_udp.c,netplay/README.md,netplay/tests/loopback_transport.c,netplay/tests/loopback_transport.h,netplay/tests/test_netplay_proto.c,netplay/tests/test_netplay_session.c,netplay/tests/test_netplay_loopback.c,netplay/tests/test_netplay_advanced.c,netplay/tests/Makefile,viewport/viewport.h,viewport/viewport_internal.h,viewport/viewport_id.c,viewport/viewport_profiles.c,viewport/viewport_detect.c,viewport/viewport_api.c,viewport/netplay_viewport.c,viewport/netplay_viewport.h,viewport/viewport_identity.c,viewport/viewport_identity.h,viewport/viewport_isolation.c,viewport/viewport_isolation.h,viewport/README.md,viewport/COMPATIBILITY.md,viewport/tests/test_viewport.c,viewport/tests/test_netplay_viewport.c,viewport/tests/test_viewport_identity.c,viewport/tests/test_viewport_isolation.c,viewport/tests/Makefile,GLideN64/src/ViewportDetector.h,GLideN64/src/ViewportDetector.cpp,GLideN64/src/Graphics/ObjectHandle.h,GLideN64/src/Graphics/ObjectHandle.cpp
         type: string
       check_profile:
         description: "Run native netplay + viewport suites and the Android ARM64 build"
@@ -234,7 +234,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Push isolated review branch (never merge)
+      - name: Push isolated result branch
+        id: publish
         if: always() && steps.target.outcome == 'success' && steps.agent.outcome != 'skipped'
         working-directory: target
         env:
@@ -247,10 +248,30 @@ jobs:
             branch="studio-ai/cycle-${{ github.run_id }}-${{ github.run_attempt }}"
             git switch -c "$branch"
             git add --all
-            git commit -m "studio-ai: autonomous N64 project cycle"
+            git commit -m "studio-ai: verified N64 project work"
             auth="$(printf 'x-access-token:%s' "$TARGET_TOKEN" | base64 -w0)"
             git -c http.extraheader="AUTHORIZATION: basic $auth" push --set-upstream origin "$branch"
-            echo "Pushed isolated review branch: $branch" >> "$GITHUB_STEP_SUMMARY"
+            echo "branch=$branch" >> "$GITHUB_OUTPUT"
+            echo "Pushed isolated result branch: $branch" >> "$GITHUB_STEP_SUMMARY"
           else
             echo "No target repository changes were produced."
           fi
+
+      - name: Open completion PR and enable conditional auto-merge
+        if: steps.agent.outcome == 'success' && steps.publish.outputs.branch != ''
+        env:
+          GH_TOKEN: ${{ secrets.KNKIMON }}
+          TARGET_REPOSITORY: ${{ inputs.target_repository }}
+          TARGET_REF: ${{ inputs.target_ref }}
+          RESULT_BRANCH: ${{ steps.publish.outputs.branch }}
+        run: |
+          set -euo pipefail
+          report_decision="$(python3 -c 'import json; print(json.load(open("/tmp/studio_ai_report.json", encoding="utf-8")).get("decision", ""))')"
+          completion_signal="$(python3 -c 'import json; print(json.load(open("/tmp/studio_ai_report.json", encoding="utf-8")).get("completion_signal", ""))')"
+          test "$report_decision" = "complete"
+          test "$completion_signal" = "STUDIO_AI_COMPLETE"
+          gh pr create --repo "$TARGET_REPOSITORY" --base "$TARGET_REF" --head "$RESULT_BRANCH" \
+            --title "Studio_ai: verified N64 Netplay completion" \
+            --body "Studio_ai reported STUDIO_AI_COMPLETE after its configured automated checks and reviewer acceptance gates passed. Review the run artifact and CI evidence. Device-to-device hotspot validation remains explicitly separate unless recorded in the report."
+          gh pr merge "$RESULT_BRANCH" --repo "$TARGET_REPOSITORY" --auto --squash --delete-branch
+          echo "Completion PR created; GitHub auto-merge is enabled and will wait for required branch checks." >> "$GITHUB_STEP_SUMMARY"

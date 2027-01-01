@@ -82,8 +82,8 @@ def safe_path(raw: str) -> str:
     return path.as_posix()
 
 TARGETS = list(dict.fromkeys(safe_path(p) for p in RAW_TARGETS.split(",") if p.strip()))
-if not TARGETS or len(TARGETS) > 40:
-    raise ValueError("TARGETS must contain 1..40 explicit paths")
+if not TARGETS or len(TARGETS) > 64:
+    raise ValueError("TARGETS must contain 1..64 explicit paths")
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, new_url):

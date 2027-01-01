@@ -27,4 +27,9 @@ require('default: "auto"' in WORKFLOW, "NVIDIA model must default to live auto-s
 require("def validate_nvidia_model() -> str:" in Path("scripts/orchestrator.py").read_text(encoding="utf-8"), "model preflight must select and return an exact model")
 require("STUDIO_AI_NVIDIA_PREFLIGHT_OK" in Path("scripts/orchestrator.py").read_text(encoding="utf-8"), "model must pass a live chat-completion smoke test")
 require("PREFERRED_NVIDIA_MODELS" in Path("scripts/orchestrator.py").read_text(encoding="utf-8"), "maintain an explicit model priority list")
+require("GLideN64/src/Graphics/ObjectHandle.h" in WORKFLOW and "GLideN64/src/Graphics/ObjectHandle.cpp" in WORKFLOW, "C++ repair context must include the authoritative ObjectHandle declaration and implementation")
+require("Open completion PR and enable conditional auto-merge" in WORKFLOW, "verified completion must be published through a gated PR")
+require('test "$report_decision" = "complete"' in WORKFLOW, "auto-merge must require a proven complete report")
+require('gh pr merge "$RESULT_BRANCH" --repo "$TARGET_REPOSITORY" --auto --squash --delete-branch' in WORKFLOW, "completion merge must wait for repository-required checks")
+
 print("Workflow safety invariants: PASS")
