@@ -29,18 +29,21 @@ def report():
 
 class ContinuationTests(unittest.TestCase):
     def test_verified_cycle_dispatches_from_updated_base(self):
-        result = build_next_inputs(report(), True)
+        result = build_next_inputs(report(), True, True)
         self.assertEqual(result["target_ref"], "n64-local-netplay")
         self.assertEqual(result["target_base_ref"], "n64-local-netplay")
         self.assertEqual(result["cycle_index"], "2")
 
     def test_unmerged_cycle_does_not_dispatch(self):
-        self.assertIsNone(build_next_inputs(report(), False))
+        self.assertIsNone(build_next_inputs(report(), True, False))
+
+    def test_empty_patch_continues_without_pr_merge(self):
+        self.assertEqual(build_next_inputs(report(), False, False)["target_ref"], "n64-local-netplay")
 
     def test_blocked_or_complete_does_not_chain(self):
         value = report()
         value["decision"] = "blocked"
-        self.assertIsNone(build_next_inputs(value, True))
+        self.assertIsNone(build_next_inputs(value, False, False))
         value["decision"] = "complete"
         self.assertIsNone(build_next_inputs(value, True))
 
