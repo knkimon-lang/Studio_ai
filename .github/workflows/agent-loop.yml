@@ -95,10 +95,37 @@ jobs:
           test -s studio-ai/prompts/projects/n64-netplay.md
           test -s studio-ai/prompts/projects/n64-forge-vision.md
 
+      - name: Validate target selector before using credentials
+        env:
+          TARGET_REPOSITORY: ${{ inputs.target_repository }}
+          TARGET_REF: ${{ inputs.target_ref }}
+          PROJECT_PROFILE: ${{ inputs.project_profile }}
+        run: |
+          set -euo pipefail
+          if [[ "$TARGET_REPOSITORY" != "knkimon-lang/mupen64plus-libretro-nx" ]]; then
+            echo "::error::This workflow is locked to the reviewed N64 repository."
+            exit 1
+          fi
+          if [[ "$TARGET_REF" == "develop" || "$TARGET_REF" == "master" ]]; then
+            echo "::error::Protected branches develop and master are never valid work refs."
+            exit 1
+          fi
+          git check-ref-format --branch "$TARGET_REF"
+          if [[ "$PROJECT_PROFILE" == "n64-netplay" && "$TARGET_REF" != "n64-local-netplay" ]]; then
+            echo "::error::The n64-netplay profile must start from n64-local-netplay."
+            exit 1
+          fi
+
+      - name: Initialize diagnostic artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp
+          : > /tmp/studio_ai_changes.patch
+
       - name: Checkout target project without submodules
         id: target
         env:
-          TARGET_REPOSITORY: ${{ inputs.target_repository }}
+          TARGET_REPOSITORY: knkimon-lang/mupen64plus-libretro-nx
           TARGET_REF: ${{ inputs.target_ref }}
           TARGET_TOKEN: ${{ secrets.KNKIMON }}
         run: |
@@ -108,8 +135,8 @@ jobs:
           git -C target remote add origin "https://github.com/${TARGET_REPOSITORY}.git"
           auth="$(printf 'x-access-token:%s' "$TARGET_TOKEN" | base64 -w0)"
           git -C target -c http.extraheader="AUTHORIZATION: basic $auth" fetch --no-tags --no-recurse-submodules --depth=1 origin "$TARGET_REF"
-          git -C target checkout --detach FETCH_HEAD
-          git -C target branch -M "$TARGET_REF"
+          git -C target checkout -B "$TARGET_REF" FETCH_HEAD
+          test "$(git -C target branch --show-current)" = "$TARGET_REF"
           git -C target status --short
 
       - name: Validate target boundary
@@ -166,6 +193,34 @@ jobs:
         run: |
           git -C target add -N --all || true
           git -C target diff --binary HEAD > /tmp/studio_ai_changes.patch
+
+      - name: Ensure diagnostic report exists
+        if: always()
+        env:
+          TARGET_OUTCOME: ${{ steps.target.outcome }}
+          AGENT_OUTCOME: ${{ steps.agent.outcome }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          report = Path("/tmp/studio_ai_report.json")
+          if not report.exists():
+              payload = {
+                  "decision": "workflow_preflight_failed",
+                  "target_checkout": os.environ.get("TARGET_OUTCOME", "unknown"),
+                  "agent": os.environ.get("AGENT_OUTCOME", "unknown"),
+                  "final_review": (
+                      "The target checkout or an earlier workflow step failed. "
+                      "The NVIDIA agent was not run; inspect the failed Actions step."
+                  ),
+                  "completed_steps": 0,
+                  "completion_signal": "",
+              }
+              report.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+          patch = Path("/tmp/studio_ai_changes.patch")
+          patch.touch(exist_ok=True)
+          PY
 
       - name: Upload review report and patch
         if: always()

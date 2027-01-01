@@ -1,0 +1,26 @@
+"""Static regression checks for security-critical GitHub Actions workflow invariants."""
+from pathlib import Path
+
+WORKFLOW = Path(".github/workflows/agent-loop.yml").read_text(encoding="utf-8")
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise SystemExit(f"WORKFLOW SAFETY FAILURE: {message}")
+
+selector = WORKFLOW.index("name: Validate target selector before using credentials")
+checkout = WORKFLOW.index("name: Checkout target project without submodules")
+fetch = WORKFLOW.index('fetch --no-tags --no-recurse-submodules --depth=1 origin "$TARGET_REF"')
+branch = WORKFLOW.index('git -C target checkout -B "$TARGET_REF" FETCH_HEAD')
+artifact = WORKFLOW.index("name: Ensure diagnostic report exists")
+upload = WORKFLOW.index("name: Upload review report and patch")
+
+require(selector < checkout < fetch < branch, "validate target before credentialed fetch and create the branch directly")
+require("git -C target checkout --detach FETCH_HEAD" not in WORKFLOW, "detached checkout must not be used")
+require('git -C target branch -M "$TARGET_REF"' not in WORKFLOW, "detached branch rename must not return")
+require('TARGET_REPOSITORY: knkimon-lang/mupen64plus-libretro-nx' in WORKFLOW, "credentialed target repository must be pinned")
+require('if [[ "$TARGET_REPOSITORY" != "knkimon-lang/mupen64plus-libretro-nx" ]]' in WORKFLOW, "reject untrusted repository overrides")
+require('git check-ref-format --branch "$TARGET_REF"' in WORKFLOW, "validate target branch syntax")
+require('if [[ "$TARGET_REF" == "develop" || "$TARGET_REF" == "master" ]]' in WORKFLOW, "protect develop and master")
+require(artifact < upload, "create a diagnostic report before artifact upload")
+require('report.write_text(json.dumps(payload' in WORKFLOW, "write fallback report when agent never starts")
+print("Workflow safety invariants: PASS")
