@@ -88,6 +88,34 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, new_url):
         return None
 
+def validate_nvidia_model() -> None:
+    """Fail early when the configured model is not exposed by this NVIDIA API key."""
+    request = urllib.request.Request(
+        f"{NVIDIA_BASE}/models",
+        headers={"Authorization": f"Bearer {NVIDIA_KEY}", "Accept": "application/json"},
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            raw = response.read(1_000_000)
+    except urllib.error.HTTPError as exc:
+        detail = exc.read(2000).decode("utf-8", errors="replace")
+        raise RuntimeError(f"NVIDIA model preflight HTTP {exc.code}: {detail}") from exc
+    except (urllib.error.URLError, TimeoutError) as exc:
+        raise RuntimeError(f"NVIDIA model preflight connection failed: {exc}") from exc
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+        available = {item.get("id") for item in payload.get("data", [])
+                     if isinstance(item, dict) and isinstance(item.get("id"), str)}
+    except (UnicodeDecodeError, json.JSONDecodeError, AttributeError) as exc:
+        raise RuntimeError("NVIDIA /models returned an invalid response") from exc
+    if NVIDIA_MODEL not in available:
+        raise RuntimeError(
+            f"Configured NVIDIA model is not listed for this API key: {NVIDIA_MODEL}. "
+            "Choose an exact model ID returned by GET /v1/models; no planner request was sent."
+        )
+
+
 def call_nvidia(messages: list[dict[str, str]], role: str) -> str:
     url = f"{NVIDIA_BASE}/chat/completions"
     payload = json.dumps({
@@ -310,6 +338,7 @@ def main() -> int:
     }
     history = []
     try:
+        validate_nvidia_model()
         plan = parse_json_reply(call_nvidia([
             {"role": "system", "content": PLANNER_SYSTEM},
             {"role": "user", "content": json.dumps({
@@ -436,6 +465,14 @@ def main() -> int:
             final_review=f"Reached MAX_STEPS={MAX_STEPS}; goal completion was not proven.",
         )
         return 1
+    except Exception as exc:
+        report.update(
+            decision="error",
+            error_type=type(exc).__name__,
+            final_review=f"Cycle stopped safely: {exc}",
+            completion_signal="",
+        )
+        return 2
     finally:
         write_report(report)
 

@@ -34,7 +34,7 @@ on:
       model:
         description: "NVIDIA model ID used for planning, execution and review"
         required: true
-        default: "deepseek-ai/deepseek-v4-flash"
+        default: "minimaxai/minimax-m2.7"
         type: string
       targets:
         description: "Verified N64 source, protocol, viewport and test files allowed for editing"
@@ -76,7 +76,7 @@ jobs:
     timeout-minutes: 90
     steps:
       - name: Checkout Studio_ai agent and prompt library
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ${{ github.repository }}
           ref: ${{ github.ref }}
@@ -95,15 +95,22 @@ jobs:
           test -s studio-ai/prompts/projects/n64-netplay.md
           test -s studio-ai/prompts/projects/n64-forge-vision.md
 
-      - name: Checkout target project
+      - name: Checkout target project without submodules
         id: target
-        uses: actions/checkout@v4
-        with:
-          repository: ${{ inputs.target_repository }}
-          ref: ${{ inputs.target_ref }}
-          token: ${{ secrets.KNKIMON }}
-          path: target
-          fetch-depth: 0
+        env:
+          TARGET_REPOSITORY: ${{ inputs.target_repository }}
+          TARGET_REF: ${{ inputs.target_ref }}
+          TARGET_TOKEN: ${{ secrets.KNKIMON }}
+        run: |
+          set -euo pipefail
+          mkdir target
+          git -C target init
+          git -C target remote add origin "https://github.com/${TARGET_REPOSITORY}.git"
+          auth="$(printf 'x-access-token:%s' "$TARGET_TOKEN" | base64 -w0)"
+          git -C target -c http.extraheader="AUTHORIZATION: basic $auth" fetch --no-tags --no-recurse-submodules --depth=1 origin "$TARGET_REF"
+          git -C target checkout --detach FETCH_HEAD
+          git -C target branch -M "$TARGET_REF"
+          git -C target status --short
 
       - name: Validate target boundary
         env:
@@ -123,7 +130,7 @@ jobs:
           test -f target/libretro/jni/Android.mk
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -162,7 +169,7 @@ jobs:
 
       - name: Upload review report and patch
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: studio-ai-report-${{ github.run_id }}
           path: |
@@ -174,6 +181,8 @@ jobs:
       - name: Push isolated review branch (never merge)
         if: always() && steps.target.outcome == 'success' && steps.agent.outcome != 'skipped'
         working-directory: target
+        env:
+          TARGET_TOKEN: ${{ secrets.KNKIMON }}
         run: |
           set -euo pipefail
           if [[ -n "$(git status --porcelain)" ]]; then
@@ -183,7 +192,8 @@ jobs:
             git switch -c "$branch"
             git add --all
             git commit -m "studio-ai: autonomous N64 project cycle"
-            git push --set-upstream origin "$branch"
+            auth="$(printf 'x-access-token:%s' "$TARGET_TOKEN" | base64 -w0)"
+            git -c http.extraheader="AUTHORIZATION: basic $auth" push --set-upstream origin "$branch"
             echo "Pushed isolated review branch: $branch" >> "$GITHUB_STEP_SUMMARY"
           else
             echo "No target repository changes were produced."
