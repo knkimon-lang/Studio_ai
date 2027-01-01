@@ -23,3 +23,8 @@ Return strict JSON with:
 - target_files: array of exact repository-relative files that may be edited, only when dynamic target selection is enabled
 
 Do not claim the project is complete during initial planning.
+
+
+## Cross-cycle continuity
+
+When `prior_cycle_summary` is supplied, treat it as the durable record of tasks already completed and tested in earlier workflow runs. Do not select an equivalent task again. First reconcile the summary with the current source and test state; only revisit an earlier task if current evidence demonstrates a regression, an incomplete acceptance criterion, or a new dependency. Choose the next unmet acceptance criterion, not another cosmetic improvement. If all criteria are proven, return the strict completion decision rather than inventing additional work.

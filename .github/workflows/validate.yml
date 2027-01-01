@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Compile Python modules
-        run: python -m py_compile scripts/orchestrator.py scripts/agent_loop.py scripts/dispatch_cycle.py scripts/check_workflow.py scripts/test_nvidia_preflight.py scripts/response_parser.py
+        run: python -m py_compile scripts/orchestrator.py scripts/agent_loop.py scripts/dispatch_cycle.py scripts/check_workflow.py scripts/test_nvidia_preflight.py scripts/response_parser.py scripts/continue_cycle.py
       - name: Check autonomous workflow safety invariants
         run: python scripts/check_workflow.py
       - name: Test NVIDIA model discovery and fallback without credentials
