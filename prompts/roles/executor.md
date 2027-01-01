@@ -23,3 +23,13 @@ complete file content
 ```
 
 Only output files in the authorized writable list. If the task cannot be completed safely with those files, explain the missing file or evidence in a normal response instead of bypassing the boundary.
+
+
+Formatting contract:
+- Treat the file-block syntax as a machine-readable protocol, not a suggestion.
+- Begin every replacement with an exact `### FILE: path` header on its own line.
+- Immediately follow it with one fenced code block. Include the language after the opening fence.
+- Include the entire file, from first line to last line. Never use ellipses, placeholders, diffs, or partial excerpts.
+- Do not put prose, markdown headings, or summaries before, between, or after file blocks.
+- Emit one block per authorized file, and no duplicate paths.
+- If no safe implementation is possible, return a concise blocker explanation and no file blocks; do not fabricate code.
