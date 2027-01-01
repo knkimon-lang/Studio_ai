@@ -422,6 +422,8 @@ def main() -> int:
         "target_base_ref": TARGET_BASE_REF, "project_profile": PROJECT_PROFILE,
         "check_profile": CHECK_PROFILE, "cycle_index": CYCLE_INDEX,
         "max_cycles": MAX_CYCLES, "prior_cycle_summary": PRIOR_CYCLE_SUMMARY,
+        "base_url": NVIDIA_BASE, "model": NVIDIA_MODEL,
+        "max_steps": MAX_STEPS, "max_fix_rounds": MAX_FIX_ROUNDS,
         "completed_steps": 0, "decision": "in_progress",
         "score": None, "completion_signal": "", "current_stage": "nvidia_preflight",
     }
