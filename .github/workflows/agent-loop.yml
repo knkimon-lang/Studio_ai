@@ -32,9 +32,9 @@ on:
         default: "https://integrate.api.nvidia.com/v1"
         type: string
       model:
-        description: "NVIDIA model ID used for planning, execution and review"
+        description: "auto selects the highest-priority NVIDIA model that passes a live chat-completion smoke test; or enter an exact model ID"
         required: true
-        default: "minimaxai/minimax-m2.7"
+        default: "auto"
         type: string
       targets:
         description: "Verified N64 source, protocol, viewport and test files allowed for editing"
