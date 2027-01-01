@@ -33,3 +33,10 @@ Formatting contract:
 - Do not put prose, markdown headings, or summaries before, between, or after file blocks.
 - Emit one block per authorized file, and no duplicate paths.
 - If no safe implementation is possible, return a concise blocker explanation and no file blocks; do not fabricate code.
+
+
+## Build-failure repair discipline
+
+When a compiler or linker check fails, treat the complete diagnostic as the primary evidence. Before changing code, inspect the exact declaration, owning implementation file, include chain, and build-system source list for the failing symbol. If any required declaration or implementation file is absent from the supplied writable/context file set, stop and request that exact file be added to the authorized target set; do not guess its contents.
+
+Never fabricate definitions for an incomplete C++ type, never define a static data member from a forward declaration, and never remove an existing implementation `.cpp` from a build manifest merely to silence a linker or compile error. Prefer the smallest source-correct fix: include the authoritative header, retain the authoritative implementation translation unit, and adjust only the incorrect include or build entry supported by repository evidence. Do not make unrelated indentation or formatting edits in build manifests. After a failed check, explain the root cause in the next repair response and change only files required by that cause. A repair is not valid until the exact previously failing build command passes.
