@@ -39,7 +39,8 @@ def required(name: str) -> str:
 
 NVIDIA_KEY = env("NVIDIA_API_KEY") or required("AI_API_KEY")
 NVIDIA_BASE = env("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1").rstrip("/")
-NVIDIA_MODEL = required("NVIDIA_MODEL")
+NVIDIA_MODEL = env("NVIDIA_MODEL", "auto")
+SELECTED_NVIDIA_MODEL = ""
 GOAL = required("PROJECT_GOAL")
 RAW_TARGETS = required("TARGETS")
 CHECK_PROFILE = env("CHECK_PROFILE", "python").lower()
@@ -88,8 +89,60 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, new_url):
         return None
 
-def validate_nvidia_model() -> None:
-    """Fail early when the configured model is not exposed by this NVIDIA API key."""
+PREFERRED_NVIDIA_MODELS = (
+    "nvidia/nemotron-3-ultra-550b-a55b",
+    "deepseek-ai/deepseek-v4-pro",
+    "nvidia/nemotron-3-super-120b-a12b",
+    "z-ai/glm5.3",
+    "moonshotai/kimi-k3",
+    "minimaxai/minimax-m2.7",
+    "openai/gpt-oss-120b",
+)
+
+def _nvidia_chat_request(model: str, messages: list[dict[str, str]], role: str,
+                         max_tokens: int | None = None, timeout: int = 150) -> str:
+    payload = {
+        "model": model,
+        "messages": messages,
+        "temperature": 0.1 if role == "reviewer" else 0.15,
+    }
+    if max_tokens is not None:
+        payload["max_tokens"] = max_tokens
+    request = urllib.request.Request(
+        f"{NVIDIA_BASE}/chat/completions",
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={"Authorization": f"Bearer {NVIDIA_KEY}",
+                 "Content-Type": "application/json", "Accept": "application/json"},
+        method="POST",
+    )
+    opener = urllib.request.build_opener(NoRedirect())
+    for attempt in range(4):
+        try:
+            with opener.open(request, timeout=timeout) as response:
+                raw = response.read(MAX_REPLY_BYTES + 1)
+            if len(raw) > MAX_REPLY_BYTES:
+                raise RuntimeError(f"NVIDIA {role} response exceeded size limit")
+            data = json.loads(raw.decode("utf-8"))
+            message = data.get("choices", [{}])[0].get("message", {})
+            content = message.get("content") or message.get("reasoning_content")
+            if not isinstance(content, str) or not content.strip():
+                raise RuntimeError(f"NVIDIA {role} returned an empty message")
+            return content.strip()
+        except urllib.error.HTTPError as exc:
+            detail = exc.read(1000).decode("utf-8", errors="replace")
+            if exc.code not in {429, 500, 502, 503, 504} or attempt == 3:
+                raise RuntimeError(f"NVIDIA {role} HTTP {exc.code}: {detail}") from exc
+            retry = exc.headers.get("Retry-After", "")
+            time.sleep(min(20, int(retry)) if retry.isdigit() else 2 ** attempt)
+        except (urllib.error.URLError, TimeoutError) as exc:
+            if attempt == 3:
+                raise RuntimeError(f"NVIDIA {role} connection failed: {exc}") from exc
+            time.sleep(2 ** attempt)
+    raise RuntimeError(f"NVIDIA {role} retry limit reached")
+
+
+def validate_nvidia_model() -> str:
+    """Select an exact catalog model and prove its chat endpoint works before planning."""
     request = urllib.request.Request(
         f"{NVIDIA_BASE}/models",
         headers={"Authorization": f"Bearer {NVIDIA_KEY}", "Accept": "application/json"},
@@ -100,57 +153,66 @@ def validate_nvidia_model() -> None:
             raw = response.read(1_000_000)
     except urllib.error.HTTPError as exc:
         detail = exc.read(2000).decode("utf-8", errors="replace")
-        raise RuntimeError(f"NVIDIA model preflight HTTP {exc.code}: {detail}") from exc
+        raise RuntimeError(f"NVIDIA model catalog HTTP {exc.code}: {detail}") from exc
     except (urllib.error.URLError, TimeoutError) as exc:
-        raise RuntimeError(f"NVIDIA model preflight connection failed: {exc}") from exc
+        raise RuntimeError(f"NVIDIA model catalog connection failed: {exc}") from exc
     try:
         payload = json.loads(raw.decode("utf-8"))
-        available = {item.get("id") for item in payload.get("data", [])
-                     if isinstance(item, dict) and isinstance(item.get("id"), str)}
+        available = {
+            item.get("id") for item in payload.get("data", [])
+            if isinstance(item, dict) and isinstance(item.get("id"), str)
+        }
     except (UnicodeDecodeError, json.JSONDecodeError, AttributeError) as exc:
         raise RuntimeError("NVIDIA /models returned an invalid response") from exc
-    if NVIDIA_MODEL not in available:
+
+    if NVIDIA_MODEL.lower() == "auto":
+        candidates = [model for model in PREFERRED_NVIDIA_MODELS if model in available]
+    else:
+        if NVIDIA_MODEL not in available:
+            raise RuntimeError(
+                f"Requested NVIDIA model is not listed by this API key: {NVIDIA_MODEL}. "
+                "Set model=auto or choose an exact ID from the live catalog."
+            )
+        candidates = [NVIDIA_MODEL]
+
+    if not candidates:
+        shortlist = ", ".join(PREFERRED_NVIDIA_MODELS)
         raise RuntimeError(
-            f"Configured NVIDIA model is not listed for this API key: {NVIDIA_MODEL}. "
-            "Choose an exact model ID returned by GET /v1/models; no planner request was sent."
+            "No preferred coding/reasoning model from the Studio_ai shortlist is present "
+            f"in this NVIDIA account's live catalog. Preferred IDs: {shortlist}"
         )
+
+    failures = []
+    for model in candidates:
+        try:
+            probe = _nvidia_chat_request(
+                model,
+                [
+                    {"role": "system", "content": "You are checking API availability. Reply only with the exact token requested."},
+                    {"role": "user", "content": "Reply exactly: STUDIO_AI_NVIDIA_PREFLIGHT_OK"},
+                ],
+                "preflight", max_tokens=32, timeout=60,
+            )
+            if "STUDIO_AI_NVIDIA_PREFLIGHT_OK" not in probe:
+                raise RuntimeError("model answered, but did not return the required smoke-test token")
+            print(f"NVIDIA preflight: PASS — selected model {model}")
+            return model
+        except Exception as exc:
+            failures.append(f"{model}: {type(exc).__name__}: {exc}")
+            if NVIDIA_MODEL.lower() != "auto":
+                break
+
+    detail = " | ".join(failures)
+    raise RuntimeError(
+        "No NVIDIA model passed the live chat-completion smoke test; "
+        "the agent was not started. " + detail
+    )
 
 
 def call_nvidia(messages: list[dict[str, str]], role: str) -> str:
-    url = f"{NVIDIA_BASE}/chat/completions"
-    payload = json.dumps({
-        "model": NVIDIA_MODEL,
-        "messages": messages,
-        "temperature": 0.1 if role == "reviewer" else 0.15,
-    }, ensure_ascii=False).encode("utf-8")
-    request = urllib.request.Request(
-        url, data=payload,
-        headers={"Authorization": f"Bearer {NVIDIA_KEY}", "Content-Type": "application/json"},
-        method="POST",
-    )
-    opener = urllib.request.build_opener(NoRedirect())
-    for attempt in range(4):
-        try:
-            with opener.open(request, timeout=150) as response:
-                raw = response.read(MAX_REPLY_BYTES + 1)
-            if len(raw) > MAX_REPLY_BYTES:
-                raise RuntimeError(f"{role} response exceeded size limit")
-            data = json.loads(raw.decode("utf-8"))
-            content = data.get("choices", [{}])[0].get("message", {}).get("content")
-            if not isinstance(content, str) or not content.strip():
-                raise RuntimeError(f"NVIDIA {role} returned empty content")
-            return content.strip()
-        except urllib.error.HTTPError as exc:
-            detail = exc.read(2000).decode("utf-8", errors="replace")
-            if exc.code not in {429, 500, 502, 503, 504} or attempt == 3:
-                raise RuntimeError(f"NVIDIA {role} HTTP {exc.code}: {detail}") from exc
-            retry = exc.headers.get("Retry-After", "")
-            time.sleep(min(30, int(retry)) if retry.isdigit() else 2 ** attempt)
-        except (urllib.error.URLError, TimeoutError) as exc:
-            if attempt == 3:
-                raise RuntimeError(f"NVIDIA {role} connection failed: {exc}") from exc
-            time.sleep(2 ** attempt)
-    raise RuntimeError(f"NVIDIA {role} retry limit reached")
+    if not SELECTED_NVIDIA_MODEL:
+        raise RuntimeError("NVIDIA model was not selected by the preflight")
+    return _nvidia_chat_request(SELECTED_NVIDIA_MODEL, messages, role)
 
 def parse_json_reply(reply: str) -> dict:
     candidate = reply.strip()
@@ -338,7 +400,8 @@ def main() -> int:
     }
     history = []
     try:
-        validate_nvidia_model()
+        selected_model = validate_nvidia_model()
+        report.update(nvidia_model=selected_model, nvidia_preflight="passed")
         plan = parse_json_reply(call_nvidia([
             {"role": "system", "content": PLANNER_SYSTEM},
             {"role": "user", "content": json.dumps({
