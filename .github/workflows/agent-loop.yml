@@ -14,7 +14,12 @@ on:
         default: "knkimon-lang/mupen64plus-libretro-nx"
         type: string
       target_ref:
-        description: "فرع العمل الحالي الذي ستُبنى منه فرع نتيجة معزول"
+        description: "فرع العمل الحالي؛ قد يكون فرع الدورة السابقة"
+        required: true
+        default: "n64-local-netplay"
+        type: string
+      target_base_ref:
+        description: "فرع الأساس النهائي لطلب الدمج — يبقى n64-local-netplay"
         required: true
         default: "n64-local-netplay"
         type: string
@@ -62,6 +67,21 @@ on:
         required: true
         default: "3"
         type: string
+      cycle_index:
+        description: "Current autonomous continuation cycle (managed automatically)"
+        required: true
+        default: "1"
+        type: string
+      max_cycles:
+        description: "Maximum chained cycles per project run (1-10)"
+        required: true
+        default: "5"
+        type: string
+      prior_cycle_summary:
+        description: "Internal completed-task history passed between cycles"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -100,6 +120,7 @@ jobs:
         env:
           TARGET_REPOSITORY: ${{ inputs.target_repository }}
           TARGET_REF: ${{ inputs.target_ref }}
+          TARGET_BASE_REF: ${{ inputs.target_base_ref }}
           PROJECT_PROFILE: ${{ inputs.project_profile }}
         run: |
           set -euo pipefail
@@ -112,9 +133,15 @@ jobs:
             exit 1
           fi
           git check-ref-format --branch "$TARGET_REF"
-          if [[ "$PROJECT_PROFILE" == "n64-netplay" && "$TARGET_REF" != "n64-local-netplay" ]]; then
-            echo "::error::The n64-netplay profile must start from n64-local-netplay."
-            exit 1
+          if [[ "$PROJECT_PROFILE" == "n64-netplay" ]]; then
+            if [[ "$TARGET_BASE_REF" != "n64-local-netplay" ]]; then
+              echo "::error::The N64 completion base must remain n64-local-netplay."
+              exit 1
+            fi
+            if [[ "$TARGET_REF" != "n64-local-netplay" && ! "$TARGET_REF" =~ ^studio-ai/cycle-[0-9]+-[0-9]+$ ]]; then
+              echo "::error::N64 work must start from n64-local-netplay or a prior Studio_ai cycle branch."
+              exit 1
+            fi
           fi
 
       - name: Initialize diagnostic artifacts
@@ -144,10 +171,11 @@ jobs:
         env:
           TARGET_REPOSITORY: ${{ inputs.target_repository }}
           TARGET_REF: ${{ inputs.target_ref }}
+          TARGET_BASE_REF: ${{ inputs.target_base_ref }}
           PROJECT_PROFILE: ${{ inputs.project_profile }}
         run: |
           set -euo pipefail
-          if [[ "$TARGET_REF" == "develop" || "$TARGET_REF" == "master" ]]; then
+          if [[ "$TARGET_REF" == "develop" || "$TARGET_REF" == "master" || "$TARGET_BASE_REF" == "develop" || "$TARGET_BASE_REF" == "master" ]]; then
             echo "::error::Protected branches develop and master are never valid work refs."
             exit 1
           fi
@@ -187,6 +215,12 @@ jobs:
           CHECK_PROFILE: ${{ inputs.check_profile }}
           MAX_STEPS: ${{ inputs.max_steps }}
           MAX_FIX_ROUNDS: ${{ inputs.max_fix_rounds }}
+          CYCLE_INDEX: ${{ inputs.cycle_index }}
+          MAX_CYCLES: ${{ inputs.max_cycles }}
+          PRIOR_CYCLE_SUMMARY: ${{ inputs.prior_cycle_summary }}
+          TARGET_REPOSITORY: ${{ inputs.target_repository }}
+          TARGET_REF: ${{ inputs.target_ref }}
+          TARGET_BASE_REF: ${{ inputs.target_base_ref }}
         run: python3 ../studio-ai/scripts/orchestrator.py
 
       - name: Capture target patch
@@ -262,7 +296,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.KNKIMON }}
           TARGET_REPOSITORY: ${{ inputs.target_repository }}
-          TARGET_REF: ${{ inputs.target_ref }}
+          TARGET_REF: ${{ inputs.target_base_ref }}
           RESULT_BRANCH: ${{ steps.publish.outputs.branch }}
         run: |
           set -euo pipefail
