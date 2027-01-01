@@ -302,10 +302,10 @@ jobs:
       - name: Open verified-cycle PR and enable conditional auto-merge
         if: steps.agent.outcome == 'success' && steps.publish.outputs.branch != ''
         env:
-          GH_TOKEN: \${{ secrets.KNKIMON }}
-          TARGET_REPOSITORY: \${{ inputs.target_repository }}
-          TARGET_REF: \${{ inputs.target_base_ref }}
-          RESULT_BRANCH: \${{ steps.publish.outputs.branch }}
+          GH_TOKEN: ${{ secrets.KNKIMON }}
+          TARGET_REPOSITORY: ${{ inputs.target_repository }}
+          TARGET_REF: ${{ inputs.target_base_ref }}
+          RESULT_BRANCH: ${{ steps.publish.outputs.branch }}
         run: |
           set -euo pipefail
           report_decision="$(python3 -c 'import json; print(json.load(open("/tmp/studio_ai_report.json", encoding="utf-8")).get("decision", ""))')"
