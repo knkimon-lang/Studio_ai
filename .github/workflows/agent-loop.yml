@@ -65,7 +65,7 @@ on:
       max_fix_rounds:
         description: "Maximum repair attempts per step (1-5)"
         required: true
-        default: "3"
+        default: "5"
         type: string
       cycle_index:
         description: "Current autonomous continuation cycle (managed automatically)"
@@ -75,7 +75,7 @@ on:
       max_cycles:
         description: "Maximum chained cycles per project run (1-10)"
         required: true
-        default: "5"
+        default: "10"
         type: string
       prior_cycle_summary:
         description: "Internal completed-task history passed between cycles"
