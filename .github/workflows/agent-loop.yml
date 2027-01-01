@@ -183,6 +183,14 @@ jobs:
             echo "::error::The n64-netplay profile only supports knkimon-lang/mupen64plus-libretro-nx."
             exit 1
           fi
+          if [[ "$PROJECT_PROFILE" == "n64-netplay" && "$TARGET_BASE_REF" != "n64-local-netplay" ]]; then
+            echo "::error::N64 completion PRs must target n64-local-netplay."
+            exit 1
+          fi
+          if [[ "$PROJECT_PROFILE" == "n64-netplay" && "$TARGET_REF" != "n64-local-netplay" && ! "$TARGET_REF" =~ ^studio-ai/cycle-[0-9]+-[0-9]+$ ]]; then
+            echo "::error::Invalid N64 continuation source branch."
+            exit 1
+          fi
           test -f target/libretro/jni/Android.mk
 
       - name: Set up Python
