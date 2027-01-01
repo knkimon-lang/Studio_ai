@@ -338,6 +338,7 @@ def main() -> int:
     }
     history = []
     try:
+        validate_nvidia_model()
         plan = parse_json_reply(call_nvidia([
             {"role": "system", "content": PLANNER_SYSTEM},
             {"role": "user", "content": json.dumps({
