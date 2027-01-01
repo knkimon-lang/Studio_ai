@@ -46,7 +46,7 @@ Studio_ai/
 - Target repository: `knkimon-lang/mupen64plus-libretro-nx`
 - Working ref: `n64-local-netplay`
 - Protected refs: `develop` و`master`؛ يمنع Workflow العمل عليهما.
-- Model: `deepseek-ai/deepseek-v4-flash`
+- Model: `minimaxai/minimax-m2.7` (يُتحقق من ظهوره في `GET /v1/models` قبل إرسال أي طلب تخطيط).
 - Base URL: `https://integrate.api.nvidia.com/v1`
 - Verification: Android NDK ARM64 build باستخدام NDK `26.1.10909125`.
 
