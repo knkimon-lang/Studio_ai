@@ -1,5 +1,8 @@
 import unittest
-from scripts.continue_cycle import build_next_inputs
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from continue_cycle import build_next_inputs
 def report():
     return {"decision":"limit_reached","completed_steps":2,"cycle_index":1,"max_cycles":5,"target_repository":"knkimon-lang/mupen64plus-libretro-nx","project_profile":"n64-netplay","target_ref":"n64-local-netplay","target_base_ref":"n64-local-netplay","goal":"Finish N64 Netplay","targets":["netplay/netplay_session.c"],"check_profile":"n64-full","steps":[{"step":1,"task":"Fix frame wraparound","checks_passed":True,"decision":"continue","changed":["netplay/netplay_session.c"]},{"step":2,"task":"Add disconnect regression","checks_passed":True,"decision":"continue","changed":["netplay/tests/test_netplay_session.c"]}]}
 class ContinuationTests(unittest.TestCase):
