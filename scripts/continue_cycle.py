@@ -16,8 +16,9 @@ def api_request(token:str,method:str,path:str,payload:dict|None=None):
     except urllib.error.HTTPError as exc:
         if exc.code==404:return 404,None
         raise RuntimeError(f"GitHub API HTTP {exc.code}: {exc.read(2000).decode('utf-8','replace')}") from exc
-def build_next_inputs(report:dict[str,Any],cycle_merged:bool)->dict[str,str]|None:
+def build_next_inputs(report:dict[str,Any],patch_nonempty:bool,cycle_merged:bool)->dict[str,str]|None:
     if report.get("decision")!="limit_reached" or int(report.get("completed_steps",0))<1:return None
+    if patch_nonempty and not cycle_merged:return None
     cycle=int(report.get("cycle_index",1)); maximum=int(report.get("max_cycles",5))
     if not 1<=cycle<maximum<=10:return None
     repo=report.get("target_repository"); profile=report.get("project_profile")
@@ -40,7 +41,7 @@ def build_next_inputs(report:dict[str,Any],cycle_merged:bool)->dict[str,str]|Non
     if len(summary)>60000:return None
     targets=report.get("targets",[])
     if not isinstance(targets,list) or not targets:return None
-    return {"project_goal":str(report.get("goal","")),"target_repository":repo,"target_ref":base if cycle_merged else current,"target_base_ref":base,"project_profile":profile,"base_url":str(report.get("base_url","https://integrate.api.nvidia.com/v1")),"model":str(report.get("model","auto")),"targets":",".join(str(p) for p in targets),"check_profile":str(report.get("check_profile","n64-full")),"max_steps":str(report.get("max_steps",10)),"max_fix_rounds":str(report.get("max_fix_rounds",3)),"cycle_index":str(cycle+1),"max_cycles":str(maximum),"prior_cycle_summary":summary}
+    return {"project_goal":str(report.get("goal","")),"target_repository":repo,"target_ref":base if patch_nonempty and cycle_merged else current,"target_base_ref":base,"project_profile":profile,"base_url":str(report.get("base_url","https://integrate.api.nvidia.com/v1")),"model":str(report.get("model","auto")),"targets":",".join(str(p) for p in targets),"check_profile":str(report.get("check_profile","n64-full")),"max_steps":str(report.get("max_steps",10)),"max_fix_rounds":str(report.get("max_fix_rounds",3)),"cycle_index":str(cycle+1),"max_cycles":str(maximum),"prior_cycle_summary":summary}
 def wait_for_cycle_merge(token:str,run_id:int,attempt:int,timeout_seconds:int=1800)->bool:
     branch=f"studio-ai/cycle-{run_id}-{attempt}"
     query=urllib.parse.urlencode({"state":"all","head":f"knkimon-lang:{branch}","base":"n64-local-netplay","per_page":10})
@@ -63,7 +64,7 @@ def main()->int:
         merged=wait_for_cycle_merge(token,run_id,attempt)
         if not merged:
             print("Continuation stopped: the verified cycle PR did not merge within the wait window.");return 0
-    inputs=build_next_inputs(report,merged)
+    inputs=build_next_inputs(report,nonempty,merged)
     if inputs is None:
         print("Continuation stopped: completion, blocker, no progress, invalid state, or cycle budget reached.");return 0
     status,_=api_request(token,"POST",f"/repos/{repository}/actions/workflows/{WORKFLOW}/dispatches",{"ref":"main","inputs":inputs})
