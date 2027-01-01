@@ -1,0 +1,48 @@
+name: Bootstrap autonomous N64 project cycle
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/bootstrap-cycle.yml"
+      - ".github/workflows/agent-loop.yml"
+      - ".github/workflows/continue-cycle.yml"
+      - "scripts/orchestrator.py"
+      - "prompts/**"
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: studio-ai-n64-bootstrap
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Enable repository auto-merge and launch the first project cycle
+        env:
+          GH_TOKEN: ${{ secrets.KNKIMON }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api --method PATCH "repos/$REPOSITORY" -F allow_auto_merge=true >/dev/null
+          gh workflow run agent-loop.yml \
+            --repo "$REPOSITORY" \
+            --ref main \
+            --field target_repository=knkimon-lang/mupen64plus-libretro-nx \
+            --field target_ref=n64-local-netplay \
+            --field target_base_ref=n64-local-netplay \
+            --field project_profile=n64-netplay \
+            --field check_profile=n64-full \
+            --field base_url=https://integrate.api.nvidia.com/v1 \
+            --field model=auto \
+            --field max_steps=10 \
+            --field max_fix_rounds=5 \
+            --field cycle_index=1 \
+            --field max_cycles=10
+          echo "Autonomous N64 cycle dispatched from main." >> "$GITHUB_STEP_SUMMARY"
