@@ -268,8 +268,7 @@ def apply_response(reply: str) -> list[str]:
     return changed
 
 def response_diagnostics(reply: str) -> dict:
-    scrubbed = re.sub(r"(?i)(bearer\s+)[A-Za-z0-9._~+/-]+", r"\1[REDACTED]", reply)
-    scrubbed = re.sub(r"(?i)(api[_-]?key|token|authorization)(\s*[:=]\s*)[^\s,;]+", r"\1\2[REDACTED]", scrubbed)
+    # Store only metadata and a one-way digest; never persist raw model output.
     return {"response_chars": len(reply),
             "response_sha256": hashlib.sha256(reply.encode("utf-8", errors="replace")).hexdigest(),
             "file_headers": len(re.findall(r"(?m)^### FILE:", reply))}
