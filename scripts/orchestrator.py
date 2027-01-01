@@ -46,11 +46,23 @@ RAW_TARGETS = required("TARGETS")
 CHECK_PROFILE = env("CHECK_PROFILE", "python").lower()
 MAX_STEPS = int(env("MAX_STEPS", "8"))
 MAX_FIX_ROUNDS = int(env("MAX_FIX_ROUNDS", "3"))
+CYCLE_INDEX = int(env("CYCLE_INDEX", "1"))
+MAX_CYCLES = int(env("MAX_CYCLES", "5"))
+PRIOR_CYCLE_SUMMARY = env("PRIOR_CYCLE_SUMMARY", "")
+TARGET_REPOSITORY = env("TARGET_REPOSITORY", "knkimon-lang/mupen64plus-libretro-nx")
+TARGET_REF = env("TARGET_REF", "n64-local-netplay")
+TARGET_BASE_REF = env("TARGET_BASE_REF", "n64-local-netplay")
 
 if not 1 <= MAX_STEPS <= 20:
     raise ValueError("MAX_STEPS must be between 1 and 20")
 if not 1 <= MAX_FIX_ROUNDS <= 5:
     raise ValueError("MAX_FIX_ROUNDS must be between 1 and 5")
+if not 1 <= MAX_CYCLES <= 10 or not 1 <= CYCLE_INDEX <= MAX_CYCLES:
+    raise ValueError("CYCLE_INDEX/MAX_CYCLES must satisfy 1 <= cycle <= max_cycles <= 10")
+if TARGET_REPOSITORY != "knkimon-lang/mupen64plus-libretro-nx":
+    raise ValueError("N64 profile is locked to the reviewed target repository")
+if TARGET_BASE_REF != "n64-local-netplay":
+    raise ValueError("N64 completion PR base must remain n64-local-netplay")
 if CHECK_PROFILE not in {"none", "python", "n64-android-arm64", "n64-full"}:
     raise ValueError("CHECK_PROFILE must be none, python, n64-android-arm64, or n64-full")
 
@@ -406,6 +418,10 @@ def main() -> int:
     global SELECTED_NVIDIA_MODEL
     report = {
         "goal": GOAL, "targets": TARGETS, "steps": [],
+        "target_repository": TARGET_REPOSITORY, "target_ref": TARGET_REF,
+        "target_base_ref": TARGET_BASE_REF, "project_profile": PROJECT_PROFILE,
+        "check_profile": CHECK_PROFILE, "cycle_index": CYCLE_INDEX,
+        "max_cycles": MAX_CYCLES, "prior_cycle_summary": PRIOR_CYCLE_SUMMARY,
         "completed_steps": 0, "decision": "in_progress",
         "score": None, "completion_signal": "", "current_stage": "nvidia_preflight",
     }
@@ -420,7 +436,8 @@ def main() -> int:
             {"role": "user", "content": json.dumps({
                 "phase": "initial_plan", "original_user_goal": GOAL,
                 "allowed_files": read_targets(),
-                "instruction": "ابدأ بخطوة عملية واحدة تحقق جزءاً من الهدف. لا تنهِ المشروع هنا.",
+                "prior_cycle_summary": PRIOR_CYCLE_SUMMARY,
+                "instruction": ("ابدأ بخطوة عملية واحدة تحقق جزءاً من الهدف. راجع سجل الدورات السابقة، ولا تكرر مهمة أُنجزت واختبارها نجح إلا إذا ظهر تراجع مثبت. " if PRIOR_CYCLE_SUMMARY else "ابدأ بخطوة عملية واحدة تحقق جزءاً من الهدف. ") + "لا تنهِ المشروع هنا.",
             }, ensure_ascii=False)},
         ], "planner"))
         if plan.get("decision") == "blocked":
@@ -492,6 +509,7 @@ def main() -> int:
                     "profile": CHECK_PROFILE, "passed": check_ok, "log": check_log,
                 },
                 "previous_reviews": history,
+                "prior_cycle_summary": PRIOR_CYCLE_SUMMARY,
                 "instruction": (
                     "قيّم مدى تحقق الهدف الأصلي بالكامل. إذا لم يكتمل، أعط مهمة تالية محددة. "
                     "لا ترسل إشارة الاكتمال لمجرد نجاح هذه الخطوة."
