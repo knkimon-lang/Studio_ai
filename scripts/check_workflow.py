@@ -32,7 +32,6 @@ require("Open completion PR and enable conditional auto-merge" in WORKFLOW, "ver
 require('test "$report_decision" = "complete"' in WORKFLOW, "auto-merge must require a proven complete report")
 require('gh pr merge "$RESULT_BRANCH" --repo "$TARGET_REPOSITORY" --auto --squash --delete-branch' in WORKFLOW, "completion merge must wait for repository-required checks")
 
-print("Workflow safety invariants: PASS")
 
 CONTINUATION = Path(".github/workflows/continue-cycle.yml").read_text(encoding="utf-8")
 CONTROLLER = Path("scripts/continue_cycle.py").read_text(encoding="utf-8")
@@ -41,3 +40,5 @@ require("max_cycles" in CONTROLLER and "cycle<maximum<=10" in CONTROLLER, "conti
 require('report.get("decision")!="limit_reached"' in CONTROLLER, "only limit-reached runs may chain")
 require('report.get("completed_steps",0))<1' in CONTROLLER, "zero-progress runs must not chain")
 require('target_base_ref' in WORKFLOW and 'prior_cycle_summary' in WORKFLOW, "continuation must preserve stable merge base and task history")
+
+print("Workflow safety invariants: PASS")
