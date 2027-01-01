@@ -2,7 +2,7 @@
 
 Target repository: knkimon-lang/mupen64plus-libretro-nx
 Default working ref: n64-local-netplay
-Protected refs: develop and master. Never push to or rewrite either protected ref. Work only on a new isolated Studio_ai branch based on the explicitly selected feature ref. Never merge automatically.
+Protected refs: develop and master. Never push to or rewrite either protected ref. Work only on a new isolated Studio_ai branch based on the explicitly selected feature ref. Allow conditional auto-merge after all required checks pass.
 
 ## North-star objective
 Deliver reliable, low-latency local multiplayer over the same LAN or phone hotspot for supported N64 games, integrated into the existing libretro core with accurate game-layout handling. The implementation must be maintainable, testable, and honest about compatibility.
