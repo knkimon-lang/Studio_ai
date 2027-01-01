@@ -18,7 +18,9 @@ jobs:
         with:
           python-version: "3.12"
       - name: Compile Python modules
-        run: python -m py_compile scripts/orchestrator.py scripts/agent_loop.py
+        run: python -m py_compile scripts/orchestrator.py scripts/agent_loop.py scripts/dispatch_cycle.py scripts/check_workflow.py
+      - name: Check autonomous workflow safety invariants
+        run: python scripts/check_workflow.py
       - name: Validate workflow YAML
         run: |
           python -m pip install --disable-pip-version-check pyyaml
