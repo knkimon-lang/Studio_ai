@@ -1,6 +1,7 @@
 """NVIDIA-only planner, executor and independent-role reviewer for Studio_ai."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -20,11 +21,7 @@ MAX_SCORE = 100
 PASS_SCORE = 95
 COMPLETION_SIGNAL = "STUDIO_AI_COMPLETE"
 FENCE = chr(96) * 3
-FILE_BLOCK = re.compile(
-    r"^### FILE: ([^\r\n]+)\r?\n" + re.escape(FENCE)
-    + r"[^\r\n]*\r?\n(.*?)^" + re.escape(FENCE) + r"[ \t]*$",
-    re.MULTILINE | re.DOTALL,
-)
+from response_parser import ResponseFormatError, parse_file_blocks
 PROTECTED_DIRS = {".git", ".github", "__pycache__", ".venv", "venv", "node_modules"}
 PROTECTED_FILES = {".env", ".env.local", ".env.production", "agent_loop.py", "orchestrator.py"}
 
@@ -246,10 +243,8 @@ def read_targets() -> dict[str, str]:
     return result
 
 def apply_response(reply: str) -> list[str]:
-    blocks = FILE_BLOCK.findall(reply)
-    if not blocks:
-        raise RuntimeError("NVIDIA executor returned no complete FILE blocks")
-    changed, seen = [], set()
+    blocks = parse_file_blocks(reply)
+    validated, seen = [], set()
     for raw, content in blocks:
         name = safe_path(raw)
         if name not in TARGETS:
@@ -257,6 +252,10 @@ def apply_response(reply: str) -> list[str]:
         if name in seen:
             raise RuntimeError(f"Duplicate FILE block: {name}")
         seen.add(name)
+        validated.append((name, content))
+    # Validate the entire response before writing any file.
+    changed = []
+    for name, content in validated:
         path = ROOT / name
         old = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else None
         if old != content:
@@ -264,6 +263,14 @@ def apply_response(reply: str) -> list[str]:
             path.write_text(content, encoding="utf-8", newline="\n")
             changed.append(name)
     return changed
+
+def response_diagnostics(reply: str) -> dict:
+    scrubbed = re.sub(r"(?i)(bearer\s+)[A-Za-z0-9._~+/-]+", r"\1[REDACTED]", reply)
+    scrubbed = re.sub(r"(?i)(api[_-]?key|token|authorization)(\s*[:=]\s*)[^\s,;]+", r"\1\2[REDACTED]", scrubbed)
+    return {"response_chars": len(reply),
+            "response_sha256": hashlib.sha256(reply.encode("utf-8", errors="replace")).hexdigest(),
+            "file_headers": len(re.findall(r"(?m)^### FILE:", reply)),
+            "response_preview": scrubbed[:600]}
 
 def run_checks() -> tuple[bool, str]:
     if CHECK_PROFILE == "none":
@@ -399,13 +406,14 @@ def main() -> int:
     report = {
         "goal": GOAL, "targets": TARGETS, "steps": [],
         "completed_steps": 0, "decision": "in_progress",
-        "score": None, "completion_signal": "",
+        "score": None, "completion_signal": "", "current_stage": "nvidia_preflight",
     }
     history = []
     try:
         selected_model = validate_nvidia_model()
         SELECTED_NVIDIA_MODEL = selected_model
         report.update(nvidia_model=selected_model, nvidia_preflight="passed")
+        report["current_stage"] = "planner"
         plan = parse_json_reply(call_nvidia([
             {"role": "system", "content": PLANNER_SYSTEM},
             {"role": "user", "content": json.dumps({
@@ -432,11 +440,31 @@ def main() -> int:
                 )
                 if not check_ok and check_log != "Not run":
                     prompt += f"\nأخطاء الفحص السابق:\n{check_log[-12000:]}\nأصلحها."
-                reply = call_nvidia([
+                report["current_stage"] = "executor"
+                messages = [
                     {"role": "system", "content": EXECUTOR_SYSTEM},
                     {"role": "user", "content": prompt},
-                ], "executor")
-                changed = apply_response(reply)
+                ]
+                reply = call_nvidia(messages, "executor")
+                report["executor_diagnostics"] = response_diagnostics(reply)
+                try:
+                    changed = apply_response(reply)
+                except ResponseFormatError as format_error:
+                    report["executor_diagnostics"]["format_error"] = str(format_error)
+                    recovery_messages = messages + [
+                        {"role": "assistant", "content": reply[:MAX_REPLY_BYTES]},
+                        {"role": "user", "content": (
+                            "FORMAT RECOVERY: Your previous output was not parseable. Return the "
+                            "complete replacement files only. For each file use exactly: "
+                            "### FILE: authorized/repository/path then a fenced code block with "
+                            "the entire file content. No explanations, summaries, placeholders, "
+                            "or omitted content. Use only the authorized paths already supplied."
+                        )},
+                    ]
+                    report["current_stage"] = "executor_format_recovery"
+                    retry_reply = call_nvidia(recovery_messages, "executor")
+                    report["executor_recovery_diagnostics"] = response_diagnostics(retry_reply)
+                    changed = apply_response(retry_reply)
                 changed_all.extend(p for p in changed if p not in changed_all)
                 check_ok, check_log = run_checks()
                 if check_ok:
@@ -468,6 +496,7 @@ def main() -> int:
                     "لا ترسل إشارة الاكتمال لمجرد نجاح هذه الخطوة."
                 ),
             }
+            report["current_stage"] = "reviewer"
             review = parse_json_reply(call_nvidia([
                 {"role": "system", "content": REVIEWER_SYSTEM},
                 {"role": "user", "content": json.dumps(review_payload, ensure_ascii=False)},
@@ -536,6 +565,7 @@ def main() -> int:
         report.update(
             decision="error",
             error_type=type(exc).__name__,
+            failed_stage=report.get("current_stage", "unknown"),
             final_review=f"Cycle stopped safely: {exc}",
             completion_signal="",
         )
