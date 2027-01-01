@@ -202,13 +202,14 @@ jobs:
         run: |
           python3 - <<'PY'
           import json
+          import os
           from pathlib import Path
           report = Path("/tmp/studio_ai_report.json")
           if not report.exists():
               payload = {
                   "decision": "workflow_preflight_failed",
-                  "target_checkout": "${TARGET_OUTCOME}",
-                  "agent": "${AGENT_OUTCOME}",
+                  "target_checkout": os.environ.get("TARGET_OUTCOME", "unknown"),
+                  "agent": os.environ.get("AGENT_OUTCOME", "unknown"),
                   "final_review": (
                       "The target checkout or an earlier workflow step failed. "
                       "The NVIDIA agent was not run; inspect the failed Actions step."
