@@ -345,6 +345,8 @@ def write_report(report: dict) -> None:
         with open(summary, "a", encoding="utf-8") as handle:
             handle.write("\n## Studio_ai completion review\n\n")
             handle.write(f"- Status: {report.get('decision')}\n")
+            handle.write(f"- NVIDIA model: {report.get('nvidia_model', 'not selected')}\n")
+            handle.write(f"- NVIDIA preflight: {report.get('nvidia_preflight', 'not passed')}\n")
             handle.write(f"- Score: {report.get('score', 'not awarded')}/100\n")
             handle.write(f"- Completed steps: {report.get('completed_steps', 0)}\n")
             handle.write(f"- Completion signal: {report.get('completion_signal', 'absent')}\n")
