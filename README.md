@@ -46,7 +46,7 @@ Studio_ai/
 - Target repository: `knkimon-lang/mupen64plus-libretro-nx`
 - Working ref: `n64-local-netplay`
 - Protected refs: `develop` و`master`؛ يمنع Workflow العمل عليهما.
-- Model: `minimaxai/minimax-m2.7` (يُتحقق من ظهوره في `GET /v1/models` قبل إرسال أي طلب تخطيط).
+- Model: `minimaxai/minimax-m2.7` (يُتحقق من ظهوره في `GET /v1/models` قبل إرسال أي طلب تخطيط). إذا لم يكن النموذج متاحاً للمفتاح أو نقطة الخدمة، تتوقف الدورة قبل استدعاء الوكيل وتُسجل سبب الفشل في التقرير؛ ظهور النموذج في القائمة لا يضمن وحده نجاح الاستدلال.
 - Base URL: `https://integrate.api.nvidia.com/v1`
 - Verification: Android NDK ARM64 build باستخدام NDK `26.1.10909125`.
 
