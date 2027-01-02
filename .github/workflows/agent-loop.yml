@@ -296,7 +296,17 @@ jobs:
             echo "branch=$branch" >> "$GITHUB_OUTPUT"
             echo "Pushed isolated result branch: $branch" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "No target repository changes were produced."
+            report_decision="$(python3 -c 'import json; print(json.load(open("/tmp/studio_ai_report.json", encoding="utf-8")).get("decision", ""))')"
+            if [[ "$report_decision" == "blocked" ]]; then
+              branch="studio-ai/cycle-${{ github.run_id }}-${{ github.run_attempt }}"
+              git switch -c "$branch"
+              auth="$(printf 'x-access-token:%s' "$TARGET_TOKEN" | base64 -w0)"
+              git -c http.extraheader="AUTHORIZATION: basic $auth" push --set-upstream origin "$branch"
+              echo "branch=$branch" >> "$GITHUB_OUTPUT"
+              echo "Published an isolated repair checkpoint with no new diff: $branch" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "No target repository changes were produced."
+            fi
           fi
 
       - name: Open verified-cycle PR and enable conditional auto-merge
