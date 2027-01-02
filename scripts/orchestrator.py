@@ -27,9 +27,9 @@ try:
 except ImportError:  # direct script execution from the target repository
     from response_parser import ResponseFormatError, parse_file_blocks
 try:
-    from .build_manifest_guard import BuildManifestError, validate_candidate
+    from .build_manifest_guard import BuildManifestError, validate_candidate, validate_task_scope
 except ImportError:  # direct script execution from the target repository
-    from build_manifest_guard import BuildManifestError, validate_candidate
+    from build_manifest_guard import BuildManifestError, validate_candidate, validate_task_scope
 try:
     from .review_contract import has_semantic_change, is_duplicate_task, usable_review
 except ImportError:  # direct script execution from the target repository
@@ -293,7 +293,7 @@ def read_targets() -> dict[str, str]:
         result[name] = content
     return result
 
-def apply_response(reply: str) -> list[str]:
+def apply_response(reply: str, task: str = "") -> list[str]:
     blocks = parse_file_blocks(reply)
     validated, seen = [], set()
     for raw, content in blocks:
@@ -309,6 +309,7 @@ def apply_response(reply: str) -> list[str]:
     for name, content in validated:
         path = ROOT / name
         old = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else None
+        validate_task_scope(name, task)
         validate_candidate(name, old, content, ROOT)
         prepared.append((name, content, old))
 
@@ -531,7 +532,7 @@ def main() -> int:
                 reply = call_nvidia(messages, "executor")
                 report["executor_diagnostics"] = response_diagnostics(reply)
                 try:
-                    changed = apply_response(reply)
+                    changed = apply_response(reply, task)
                 except ResponseFormatError as format_error:
                     report["executor_diagnostics"]["format_error"] = str(format_error)
                     recovery_messages = messages + [
@@ -548,7 +549,7 @@ def main() -> int:
                     retry_reply = call_nvidia(recovery_messages, "executor")
                     report["executor_recovery_diagnostics"] = response_diagnostics(retry_reply)
                     try:
-                        changed = apply_response(retry_reply)
+                        changed = apply_response(retry_reply, task)
                     except BuildManifestError as guard_error:
                         report["executor_recovery_diagnostics"]["preapply_rejection"] = str(guard_error)
                         check_ok = False
@@ -589,7 +590,7 @@ def main() -> int:
                 "phase": "independent_review_after_step",
                 "original_user_goal": GOAL,
                 "current_task": task,
-                "allowed_files_and_current_contents": read_targets(),
+                "changed_file_contents": {\n                    name: (ROOT / name).read_text(encoding="utf-8", errors="replace")\n                    for name in changed_all if (ROOT / name).is_file()\n                },
                 "changed_files": changed_all,
                 "git_diff": git_diff(),
                 "automated_checks": {
@@ -609,7 +610,7 @@ def main() -> int:
             ]
             review = {}
             reviewer_recovery_errors = []
-            for reviewer_attempt in range(2):
+            for reviewer_attempt in range(3):
                 try:
                     raw_review = call_nvidia(reviewer_messages, "reviewer")
                     review = parse_json_reply(raw_review)
@@ -619,7 +620,7 @@ def main() -> int:
                             or not is_duplicate_task(str(review.get("next_instruction", "")), attempted_tasks))):
                         break
                     reviewer_recovery_errors.append(
-                        f"attempt {reviewer_attempt + 1}: reviewer JSON did not satisfy the decision contract"
+                        f"attempt {reviewer_attempt + 1}: reviewer JSON did not satisfy the decision contract or proposed a duplicate task"
                     )
                 except (RuntimeError, ValueError, json.JSONDecodeError) as review_error:
                     reviewer_recovery_errors.append(
