@@ -346,7 +346,7 @@ def run_checks() -> tuple[bool, str]:
         if proc.returncode != 0:
             return False, "\n".join(logs)[-30000:]
         elf_header = output.read_bytes()[:20]
-        if len(elf_header) < 20 or elf_header[:4] != b"\\x7fELF":
+        if len(elf_header) < 20 or elf_header[:4] != b"\x7fELF":
             return False, ("\n".join(logs) + "\nNDK output is not a valid ELF shared library.")[-30000:]
         machine = int.from_bytes(elf_header[18:20], "little")
         if machine != 183:
