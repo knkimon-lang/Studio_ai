@@ -44,6 +44,10 @@ try:
     from .review_contract import has_semantic_change, is_duplicate_task, usable_review, valid_planner_plan
 except ImportError:  # direct script execution from the target repository
     from review_contract import has_semantic_change, is_duplicate_task, usable_review, valid_planner_plan
+try:
+    from .model_roles import ModelRoleError, select_distinct_reviewer_model
+except ImportError:  # direct script execution from the target repository
+    from model_roles import ModelRoleError, select_distinct_reviewer_model
 PROTECTED_DIRS = {".git", ".github", "__pycache__", ".venv", "venv", "node_modules"}
 PROTECTED_FILES = {".env", ".env.local", ".env.production", "agent_loop.py", "orchestrator.py"}
 
@@ -68,7 +72,9 @@ def bounded_timeout(limit: int) -> int:
 NVIDIA_KEY = env("NVIDIA_API_KEY") or required("AI_API_KEY")
 NVIDIA_BASE = env("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1").rstrip("/")
 NVIDIA_MODEL = env("NVIDIA_MODEL", "auto")
+NVIDIA_REVIEWER_MODEL = env("NVIDIA_REVIEWER_MODEL", "auto")
 SELECTED_NVIDIA_MODEL = ""
+SELECTED_REVIEWER_MODEL = ""
 CYCLE_DEADLINE: float | None = None
 GOAL = required("PROJECT_GOAL")
 RAW_TARGETS = required("TARGETS")
@@ -267,10 +273,69 @@ def validate_nvidia_model() -> str:
     )
 
 
+
+def validate_reviewer_model(primary_model: str) -> str:
+    """Require a separately smoke-tested model for independent code review."""
+    request = urllib.request.Request(
+        f"{NVIDIA_BASE}/models",
+        headers={"Authorization": f"Bearer {NVIDIA_KEY}", "Accept": "application/json"},
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=bounded_timeout(30)) as response:
+            raw = response.read(1_000_000)
+        payload = json.loads(raw.decode("utf-8"))
+        available = {
+            item.get("id") for item in payload.get("data", [])
+            if isinstance(item, dict) and isinstance(item.get("id"), str)
+        }
+    except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError,
+            UnicodeDecodeError, json.JSONDecodeError, AttributeError) as exc:
+        raise RuntimeError(f"NVIDIA reviewer model catalog check failed: {type(exc).__name__}: {exc}") from exc
+
+    remaining = set(available)
+    failures = []
+    while remaining:
+        try:
+            candidate = select_distinct_reviewer_model(
+                remaining, primary_model, NVIDIA_REVIEWER_MODEL, PREFERRED_NVIDIA_MODELS
+            )
+        except ModelRoleError as exc:
+            detail = " | ".join(failures)
+            raise RuntimeError(
+                "A distinct independent reviewer model is required; no eligible model passed "
+                "selection/smoke tests. " + detail
+            ) from exc
+        try:
+            probe = _nvidia_chat_request(
+                candidate,
+                [
+                    {"role": "system", "content": "You are checking reviewer API availability. Reply only with the exact token requested."},
+                    {"role": "user", "content": "Reply exactly: STUDIO_AI_REVIEWER_PREFLIGHT_OK"},
+                ],
+                "preflight", max_tokens=32, timeout=60,
+            )
+            if "STUDIO_AI_REVIEWER_PREFLIGHT_OK" not in probe:
+                raise RuntimeError("reviewer model did not return the required smoke-test token")
+            print(f"NVIDIA reviewer preflight: PASS — selected independent model {candidate}")
+            return candidate
+        except Exception as exc:
+            failures.append(f"{candidate}: {type(exc).__name__}: {exc}")
+            if NVIDIA_REVIEWER_MODEL.lower() != "auto":
+                break
+            remaining.discard(candidate)
+    raise RuntimeError(
+        "No distinct NVIDIA reviewer model passed the live chat-completion smoke test. "
+        + " | ".join(failures)
+    )
+
 def call_nvidia(messages: list[dict[str, str]], role: str) -> str:
     if not SELECTED_NVIDIA_MODEL:
         raise RuntimeError("NVIDIA model was not selected by the preflight")
-    return _nvidia_chat_request(SELECTED_NVIDIA_MODEL, messages, role)
+    model = SELECTED_REVIEWER_MODEL if role == "reviewer" else SELECTED_NVIDIA_MODEL
+    if role == "reviewer" and (not model or model == SELECTED_NVIDIA_MODEL):
+        raise RuntimeError("Independent reviewer model was not selected")
+    return _nvidia_chat_request(model, messages, role)
 
 def parse_json_reply(reply: str) -> dict:
     try:
@@ -468,7 +533,7 @@ REVIEWER_SYSTEM = "\n\n".join(filter(None, [
 ]))
 
 def main() -> int:
-    global SELECTED_NVIDIA_MODEL, CYCLE_DEADLINE
+    global SELECTED_NVIDIA_MODEL, SELECTED_REVIEWER_MODEL, CYCLE_DEADLINE
     CYCLE_DEADLINE = time.monotonic() + 4 * 60 * 60 + 30 * 60
     report = {
         "goal": GOAL, "targets": TARGETS, "steps": [],
@@ -489,6 +554,14 @@ def main() -> int:
         selected_model = validate_nvidia_model()
         SELECTED_NVIDIA_MODEL = selected_model
         report.update(nvidia_model=selected_model, nvidia_preflight="passed")
+        report["current_stage"] = "reviewer_preflight"
+        selected_reviewer_model = validate_reviewer_model(selected_model)
+        SELECTED_REVIEWER_MODEL = selected_reviewer_model
+        report.update(
+            reviewer_model=selected_reviewer_model,
+            reviewer_independent=True,
+            reviewer_preflight="passed",
+        )
         report["current_stage"] = "planner"
         plan = parse_json_reply(call_nvidia([
             {"role": "system", "content": PLANNER_SYSTEM},
