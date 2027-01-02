@@ -46,7 +46,7 @@ require("timeout-minutes: 330" in WORKFLOW, "agent runtime must leave room for b
 require("github.run_id" in WORKFLOW and "cancel-in-progress: false" in WORKFLOW, "independent dispatched runs must not replace a pending run")
 require("gh pr view" in WORKFLOW and "idempotent attempts" in WORKFLOW, "PR publication must be retried idempotently")
 require("timeout-minutes: 350" in CONTINUATION, "merge continuation must have a bounded recovery window")
-require("retry 1/5" in CONTROLLER and "15*60" in CONTROLLER, "GitHub API and delayed PR publication must be retried")
+require("retry {attempt+1}/5" in CONTROLLER and "15*60" in CONTROLLER, "GitHub API and delayed PR publication must be retried")
 require("temporary.replace(destination)" in Path("scripts/orchestrator.py").read_text(encoding="utf-8"), "cycle reports must be atomically checkpointed")
 require("write_report(report)" in Path("scripts/orchestrator.py").read_text(encoding="utf-8"), "initial and per-step checkpoints must be persisted")
 require("verified tasks are ready for the next cycle" in Path("scripts/orchestrator.py").read_text(encoding="utf-8"), "a tested cycle boundary must be non-failing so the merge gate can run")
