@@ -56,5 +56,15 @@ class BuildManifestGuardTests(unittest.TestCase):
         validate_candidate("Makefile.common", old, new, self.root)
 
 
+    def test_allows_removing_stale_missing_source_from_broken_manifest(self):
+        old = (
+            "SOURCES_CXX += $(VIDEODIR_GLIDEN64)/src/Graphics/Missing.cpp\n"
+            "else\\t\\t\n"
+            + "\n" * 20
+        )
+        new = "SOURCES_CXX += $(VIDEODIR_GLIDEN64)/src/Graphics/Existing.cpp\n"
+        validate_candidate("Makefile.common", old, new, self.root)
+
+
 if __name__ == "__main__":
     unittest.main()
