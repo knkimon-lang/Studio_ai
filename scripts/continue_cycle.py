@@ -65,7 +65,7 @@ def build_next_inputs(report:dict[str,Any],patch_nonempty:bool,cycle_merged:bool
     next_ref=repair_ref if repair_mode else (base if patch_nonempty and cycle_merged else current)
     return {"project_goal":goal,"target_repository":repo,"target_ref":next_ref,"target_base_ref":base,"project_profile":profile,"base_url":str(report.get("base_url","https://integrate.api.nvidia.com/v1")),"model":str(report.get("model","auto")),"targets":",".join(str(p) for p in targets),"check_profile":str(report.get("check_profile","n64-full")),"max_steps":str(report.get("max_steps",10)),"max_fix_rounds":str(report.get("max_fix_rounds",5)),"cycle_index":str(cycle+1),"max_cycles":str(maximum),"prior_cycle_summary":summary}
 
-def wait_for_cycle_merge(token:str,run_id:int,attempt:int,timeout_seconds:int=1800)->bool:
+def wait_for_cycle_merge(token:str,run_id:int,attempt:int,timeout_seconds:int=7200)->bool:
     branch=f"studio-ai/cycle-{run_id}-{attempt}"
     query=urllib.parse.urlencode({"state":"all","head":f"knkimon-lang:{branch}","base":"n64-local-netplay","per_page":10})
     deadline=time.monotonic()+timeout_seconds
