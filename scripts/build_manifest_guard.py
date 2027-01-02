@@ -48,14 +48,33 @@ def _validate_conditionals(text: str, path: str) -> None:
         raise BuildManifestError(f"{path}: {len(stack)} unterminated make conditional(s)")
 
 
-def _resolve_gliden64_source(variable: str, relative: str, root: Path) -> Path | None:
-    if variable == "VIDEODIR_GLIDEN64":
-        return root / "GLideN64" / relative
-    return None
+SOURCE_ROOTS = {
+    "ROOT_DIR": ".",
+    "CORE_DIR": "mupen64plus-core",
+    "LIBRETRO_DIR": "libretro",
+    "LIBRETRO_COMM_DIR": "libretro-common",
+    "RSPDIR": "mupen64plus-rsp-hle",
+    "RSPDIR_PARALLEL": "mupen64plus-rsp-paraLLEl",
+    "CXD4DIR": "mupen64plus-rsp-cxd4",
+    "VIDEODIR_GLIDEN64": "GLideN64",
+    "VIDEODIR_ANGRYLION": "mupen64plus-video-angrylion",
+    "VIDEODIR_PARALLEL": "mupen64plus-video-paraLLEl",
+    "VIEWPORT_DIR": "viewport",
+    "NETPLAY_DIR": "netplay",
+    "AUDIO_LIBRETRO_DIR": "custom/mupen64plus-core/plugin/audio_libretro",
+    "MINIZIP_DIR": "mupen64plus-core/subprojects/minizip",
+    "LIBPNG_DIR": "custom/dependencies/libpng",
+    "XXHASH_DIR": "xxHash",
+    "ZLIB_DIR": "custom/dependencies/libzlib",
+}
 
+
+def _resolve_source(variable: str, relative: str, root: Path) -> Path | None:
+    base = SOURCE_ROOTS.get(variable)
+    return root / base / relative if base is not None else None
 
 def validate_candidate(path: str, old: str | None, new: str, root: Path) -> None:
-    """Reject malformed conditionals, source-list deletion, and missing new GLideN64 units."""
+    """Reject malformed conditionals, source-list deletion, duplicate entries, and missing new translation units."""
     if Path(path).name not in {"Makefile", "Makefile.common", "Android.mk"}:
         return
     if "\\t" in new:
@@ -91,9 +110,12 @@ def validate_candidate(path: str, old: str | None, new: str, root: Path) -> None
             raise BuildManifestError(f"{path}: duplicate source-list entry: $({item[0]})/{item[1]}")
         if count > old_counts.get(item, 0):
             variable, relative = item
-            resolved = _resolve_gliden64_source(variable, relative, root)
+            resolved = _resolve_source(variable, relative, root)
             if resolved is None:
-                continue
+                raise BuildManifestError(
+                    f"{path}: cannot resolve source directory variable $({variable}) "
+                    f"for newly added unit {relative}"
+                )
             if not resolved.is_file():
                 raise BuildManifestError(
                     f"{path}: newly added source does not exist: {resolved.relative_to(root)}"
