@@ -93,23 +93,23 @@ class ReviewContractTests(unittest.TestCase):
         self.assertFalse(usable_review(review))
 
     def test_semantic_delta_is_measured_per_step(self):
-        before = {"a.c": "int old_value = 1;\\n", "b.c": "int stable = 2;\\n"}
-        after = {"a.c": "int new_value = 1;\\n", "b.c": "int stable = 2;\\n"}
+        before = {"a.c": "int old_value = 1;\n", "b.c": "int stable = 2;\n"}
+        after = {"a.c": "int new_value = 1;\n", "b.c": "int stable = 2;\n"}
         self.assertTrue(has_semantic_file_delta(before, after))
 
     def test_no_change_is_not_progress_even_when_repository_has_prior_changes(self):
-        snapshot = {"a.c": "int already_changed = 1;\\n"}
+        snapshot = {"a.c": "int already_changed = 1;\n"}
         self.assertFalse(has_semantic_file_delta(snapshot, snapshot))
 
     def test_formatting_only_step_is_not_progress(self):
-        before = {"Makefile": "if [ $ok -eq 0 ]; then echo PASS; fi\\n"}
-        after = {"Makefile": "if   [ $ok -eq 0 ]; then echo PASS; fi\\n"}
+        before = {"Makefile": "if [ $ok -eq 0 ]; then echo PASS; fi\n"}
+        after = {"Makefile": "if   [ $ok -eq 0 ]; then echo PASS; fi\n"}
         self.assertFalse(has_semantic_file_delta(before, after))
 
     def test_file_creation_and_deletion_are_semantic(self):
-        self.assertTrue(has_semantic_file_delta({}, {"new.c": "int value;\\n"},
+        self.assertTrue(has_semantic_file_delta({}, {"new.c": "int value;\n"},
                                                 {"new.c": False}, {"new.c": True}))
-        self.assertTrue(has_semantic_file_delta({"old.c": "int value;\\n"}, {},
+        self.assertTrue(has_semantic_file_delta({"old.c": "int value;\n"}, {},
                                                 {"old.c": True}, {"old.c": False}))
 
     def test_duplicate_and_near_duplicate_tasks_are_rejected(self):
