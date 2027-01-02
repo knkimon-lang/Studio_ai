@@ -285,7 +285,7 @@ def apply_response(reply: str) -> list[str]:
         if old != content:
             path = ROOT / name
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(content, encoding="utf-8", newline="\\n")
+            path.write_text(content, encoding="utf-8", newline="\n")
             changed.append(name)
     return changed
 
