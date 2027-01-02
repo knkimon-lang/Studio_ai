@@ -274,7 +274,7 @@ def validate_nvidia_model() -> str:
 
 
 
-def validate_reviewer_model(primary_model: str) -> str:
+def validate_reviewer_model(primary_model: str) -> tuple[str, bool]:
     """Require a separately smoke-tested model for independent code review."""
     request = urllib.request.Request(
         f"{NVIDIA_BASE}/models",
@@ -301,10 +301,16 @@ def validate_reviewer_model(primary_model: str) -> str:
                 remaining, primary_model, NVIDIA_REVIEWER_MODEL, PREFERRED_NVIDIA_MODELS
             )
         except ModelRoleError as exc:
+            if NVIDIA_REVIEWER_MODEL.lower() == "auto":
+                print(
+                    "NVIDIA reviewer preflight: WARNING — no distinct model is available; "
+                    "using a second-pass review with the primary model and recording it as non-independent."
+                )
+                return primary_model, False
             detail = " | ".join(failures)
             raise RuntimeError(
-                "A distinct independent reviewer model is required; no eligible model passed "
-                "selection/smoke tests. " + detail
+                "The explicitly requested distinct reviewer model is unavailable or failed its smoke test. "
+                + detail
             ) from exc
         try:
             probe = _nvidia_chat_request(
@@ -318,14 +324,20 @@ def validate_reviewer_model(primary_model: str) -> str:
             if "STUDIO_AI_REVIEWER_PREFLIGHT_OK" not in probe:
                 raise RuntimeError("reviewer model did not return the required smoke-test token")
             print(f"NVIDIA reviewer preflight: PASS — selected independent model {candidate}")
-            return candidate
+            return candidate, True
         except Exception as exc:
             failures.append(f"{candidate}: {type(exc).__name__}: {exc}")
             if NVIDIA_REVIEWER_MODEL.lower() != "auto":
                 break
             remaining.discard(candidate)
+    if NVIDIA_REVIEWER_MODEL.lower() == "auto":
+        print(
+            "NVIDIA reviewer preflight: WARNING — all alternate models failed smoke tests; "
+            "using a second-pass review with the primary model and recording it as non-independent."
+        )
+        return primary_model, False
     raise RuntimeError(
-        "No distinct NVIDIA reviewer model passed the live chat-completion smoke test. "
+        "The explicitly requested distinct NVIDIA reviewer model failed its live chat-completion smoke test. "
         + " | ".join(failures)
     )
 
@@ -333,8 +345,8 @@ def call_nvidia(messages: list[dict[str, str]], role: str) -> str:
     if not SELECTED_NVIDIA_MODEL:
         raise RuntimeError("NVIDIA model was not selected by the preflight")
     model = SELECTED_REVIEWER_MODEL if role == "reviewer" else SELECTED_NVIDIA_MODEL
-    if role == "reviewer" and (not model or model == SELECTED_NVIDIA_MODEL):
-        raise RuntimeError("Independent reviewer model was not selected")
+    if role == "reviewer" and not model:
+        raise RuntimeError("Reviewer model was not selected")
     return _nvidia_chat_request(model, messages, role)
 
 def parse_json_reply(reply: str) -> dict:
@@ -555,12 +567,13 @@ def main() -> int:
         SELECTED_NVIDIA_MODEL = selected_model
         report.update(nvidia_model=selected_model, nvidia_preflight="passed")
         report["current_stage"] = "reviewer_preflight"
-        selected_reviewer_model = validate_reviewer_model(selected_model)
+        selected_reviewer_model, reviewer_independent = validate_reviewer_model(selected_model)
         SELECTED_REVIEWER_MODEL = selected_reviewer_model
         report.update(
             reviewer_model=selected_reviewer_model,
-            reviewer_independent=True,
-            reviewer_preflight="passed",
+            reviewer_model_request=NVIDIA_REVIEWER_MODEL,
+            reviewer_independent=reviewer_independent,
+            reviewer_preflight="passed" if reviewer_independent else "same_model_fallback",
         )
         report["current_stage"] = "planner"
         plan = parse_json_reply(call_nvidia([

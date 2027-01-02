@@ -25,8 +25,16 @@ class ModelRoleTests(unittest.TestCase):
         with self.assertRaisesRegex(ModelRoleError, "must differ"):
             select_distinct_reviewer_model({"primary"}, "primary", "primary")
 
-    def test_no_distinct_model_fails_closed(self):
-        with self.assertRaisesRegex(ModelRoleError, "same-model self-review"):
+    def test_falls_back_to_another_catalog_model_after_preferred_list(self):
+        chosen = select_distinct_reviewer_model(
+            {"primary", "unlisted-chat-model"},
+            "primary",
+            preferred=("primary",),
+        )
+        self.assertEqual(chosen, "unlisted-chat-model")
+
+    def test_no_distinct_model_is_reported_to_caller(self):
+        with self.assertRaisesRegex(ModelRoleError, "same-model fallback"):
             select_distinct_reviewer_model({"primary"}, "primary", preferred=("primary",))
 
 
