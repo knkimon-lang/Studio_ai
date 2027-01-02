@@ -25,6 +25,10 @@ try:
     from .response_parser import ResponseFormatError, parse_file_blocks
 except ImportError:  # direct script execution from the target repository
     from response_parser import ResponseFormatError, parse_file_blocks
+try:
+    from .build_manifest_guard import BuildManifestError, validate_candidate
+except ImportError:  # direct script execution from the target repository
+    from build_manifest_guard import BuildManifestError, validate_candidate
 PROTECTED_DIRS = {".git", ".github", "__pycache__", ".venv", "venv", "node_modules"}
 PROTECTED_FILES = {".env", ".env.local", ".env.production", "agent_loop.py", "orchestrator.py"}
 
@@ -268,14 +272,20 @@ def apply_response(reply: str) -> list[str]:
             raise RuntimeError(f"Duplicate FILE block: {name}")
         seen.add(name)
         validated.append((name, content))
-    # Validate the entire response before writing any file.
-    changed = []
+    # Validate every proposed file, including build manifests, before any write.
+    prepared = []
     for name, content in validated:
         path = ROOT / name
         old = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else None
+        validate_candidate(name, old, content, ROOT)
+        prepared.append((name, content, old))
+
+    changed = []
+    for name, content, old in prepared:
         if old != content:
+            path = ROOT / name
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(content, encoding="utf-8", newline="\n")
+            path.write_text(content, encoding="utf-8", newline="\\n")
             changed.append(name)
     return changed
 
@@ -484,7 +494,18 @@ def main() -> int:
                     report["current_stage"] = "executor_format_recovery"
                     retry_reply = call_nvidia(recovery_messages, "executor")
                     report["executor_recovery_diagnostics"] = response_diagnostics(retry_reply)
-                    changed = apply_response(retry_reply)
+                    try:
+                        changed = apply_response(retry_reply)
+                    except BuildManifestError as guard_error:
+                        report["executor_recovery_diagnostics"]["preapply_rejection"] = str(guard_error)
+                        check_ok = False
+                        check_log = "PRE-APPLY BUILD-MANIFEST REJECTION: " + str(guard_error)
+                        continue
+                except BuildManifestError as guard_error:
+                    report["executor_diagnostics"]["preapply_rejection"] = str(guard_error)
+                    check_ok = False
+                    check_log = "PRE-APPLY BUILD-MANIFEST REJECTION: " + str(guard_error)
+                    continue
                 changed_all.extend(p for p in changed if p not in changed_all)
                 check_ok, check_log = run_checks()
                 if check_ok:
