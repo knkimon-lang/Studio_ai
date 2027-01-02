@@ -33,6 +33,10 @@ except ImportError:  # direct script execution from the target repository
     from json_contract import JSONContractError, parse_object
     from transactional_write import apply_atomically
 try:
+    from .executor_recovery import ExecutorFormatExhausted, apply_with_format_recovery
+except ImportError:  # direct script execution from the target repository
+    from executor_recovery import ExecutorFormatExhausted, apply_with_format_recovery
+try:
     from .build_manifest_guard import BuildManifestError, validate_candidate, validate_task_scope
 except ImportError:  # direct script execution from the target repository
     from build_manifest_guard import BuildManifestError, validate_candidate, validate_task_scope
@@ -520,26 +524,59 @@ def main() -> int:
                 ]
                 reply = call_nvidia(messages, "executor")
                 report["executor_diagnostics"] = response_diagnostics(reply)
-                try:
-                    changed = apply_response(reply, task)
-                except ResponseFormatError as format_error:
-                    report["executor_diagnostics"]["format_error"] = str(format_error)
-                    recovery_messages = messages + [
-                        {"role": "assistant", "content": reply[:MAX_REPLY_BYTES]},
-                        {"role": "user", "content": (
-                            "FORMAT RECOVERY: Your previous output was not parseable. Return the "
-                            "complete replacement files only. For each file use exactly: "
-                            "### FILE: authorized/repository/path then a fenced code block with "
-                            "the entire file content. No explanations, summaries, placeholders, "
-                            "or omitted content. Use only the authorized paths already supplied."
-                        )},
-                    ]
+                recovery_messages = messages + [
+                    {"role": "assistant", "content": reply[:MAX_REPLY_BYTES]},
+                ]
+                report["executor_recovery_diagnostics"] = []
+
+                last_executor_reply = reply
+
+                def request_executor_format_retry(attempt: int, error: str) -> str:
+                    nonlocal last_executor_reply
                     report["current_stage"] = "executor_format_recovery"
-                    retry_reply = call_nvidia(recovery_messages, "executor")
-                    report["executor_recovery_diagnostics"] = response_diagnostics(retry_reply)
-                    try:
-                        changed = apply_response(retry_reply, task)
-                    except BuildManifestError as guard_error:
+                    recovery_messages.extend([
+                        {"role": "user", "content": (
+                            f"FORMAT RECOVERY ATTEMPT {attempt}/2. The previous response was rejected: {error}. "
+                            "Return complete replacement files only. For each file use exactly: "
+                            "### FILE: authorized/repository/path then a fenced code block with the "
+                            "entire file content. No prose, JSON, summaries, placeholders, omitted "
+                            "content, or unapproved paths. Preserve every existing behavior not part "
+                            "of the assigned task. If you cannot produce a complete file, return no "
+                            "partial implementation and explain the blocker in a strict JSON object."
+                        )},
+                    ])
+                    recovered = call_nvidia(recovery_messages, "executor")
+                    report["executor_recovery_diagnostics"].append(response_diagnostics(recovered))
+                    recovery_messages.append({"role": "assistant", "content": recovered[:MAX_REPLY_BYTES]})
+                    last_executor_reply = recovered
+                    return recovered
+
+                try:
+                    changed, format_errors = apply_with_format_recovery(
+                        reply,
+                        lambda candidate: apply_response(candidate, task),
+                        request_executor_format_retry,
+                        max_attempts=3,
+                    )
+                    if format_errors:
+                        report["executor_diagnostics"]["format_retries"] = len(format_errors)
+                        report["executor_diagnostics"]["format_errors"] = format_errors
+                except ExecutorFormatExhausted as format_error:
+                    report.update(
+                        decision="blocked",
+                        failed_stage="executor_format_recovery",
+                        failure_kind="executor_contract",
+                        executor_format_errors=format_error.errors,
+                        final_review=(
+                            "Executor output did not contain complete authorized file blocks after "
+                            "three bounded attempts. No file was applied for this response; "
+                            "the cycle stopped without treating a format failure as a test failure."
+                        ),
+                        completion_signal="",
+                    )
+                    write_report(report)
+                    return 1
+                except BuildManifestError as guard_error:
                         report["executor_recovery_diagnostics"]["preapply_rejection"] = str(guard_error)
                         check_ok = False
                         check_log = "PRE-APPLY BUILD-MANIFEST REJECTION: " + str(guard_error)
