@@ -590,7 +590,10 @@ def main() -> int:
                 "phase": "independent_review_after_step",
                 "original_user_goal": GOAL,
                 "current_task": task,
-                "changed_file_contents": {\n                    name: (ROOT / name).read_text(encoding="utf-8", errors="replace")\n                    for name in changed_all if (ROOT / name).is_file()\n                },
+                "changed_file_contents": {
+                    name: (ROOT / name).read_text(encoding="utf-8", errors="replace")
+                    for name in changed_all if (ROOT / name).is_file()
+                },
                 "changed_files": changed_all,
                 "git_diff": git_diff(),
                 "automated_checks": {
