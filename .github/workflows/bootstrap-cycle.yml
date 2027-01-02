@@ -31,6 +31,12 @@ jobs:
           REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
+          active="$(gh run list --repo "$REPOSITORY" --workflow agent-loop.yml \
+            --status in_progress --limit 100 --json databaseId --jq 'length')"
+          if [[ "$active" != "0" ]]; then
+            echo "An autonomous N64 cycle is already active; bootstrap dispatch was skipped to prevent duplicate work." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           gh api --method PATCH "repos/$REPOSITORY" -F allow_auto_merge=true >/dev/null
           gh workflow run agent-loop.yml \
             --repo "$REPOSITORY" \
