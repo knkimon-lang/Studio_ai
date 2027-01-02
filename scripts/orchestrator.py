@@ -381,10 +381,17 @@ def git_diff() -> str:
 
 
 def write_report(report: dict) -> None:
-    report["finished_at_epoch"] = int(time.time())
-    Path("/tmp/studio_ai_report.json").write_text(
+    """Atomically persist a recoverable checkpoint after each completed stage."""
+    now = int(time.time())
+    report["updated_at_epoch"] = now
+    if report.get("decision") != "in_progress":
+        report["finished_at_epoch"] = now
+    destination = Path("/tmp/studio_ai_report.json")
+    temporary = destination.with_suffix(".json.tmp")
+    temporary.write_text(
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
     )
+    temporary.replace(destination)
     summary = env("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as handle:
@@ -453,6 +460,9 @@ def main() -> int:
         "score": None, "completion_signal": "", "current_stage": "nvidia_preflight",
     }
     history = []
+    # Write an initial checkpoint before contacting the model provider. This survives
+    # most runner interruptions and distinguishes preflight from mid-cycle failures.
+    write_report(report)
     try:
         selected_model = validate_nvidia_model()
         SELECTED_NVIDIA_MODEL = selected_model
@@ -701,6 +711,8 @@ def main() -> int:
             report["score"] = score
             report["final_review"] = entry["review"]
             history.append(entry)
+            # Persist the last fully checked and reviewed checkpoint before any next model call.
+            write_report(report)
 
             if valid_completion:
                 report.update(decision="complete", completion_signal=COMPLETION_SIGNAL)

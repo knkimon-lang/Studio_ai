@@ -30,7 +30,7 @@ require("PREFERRED_NVIDIA_MODELS" in Path("scripts/orchestrator.py").read_text(e
 require("GLideN64/src/Graphics/ObjectHandle.h" in WORKFLOW and "GLideN64/src/Graphics/ObjectHandle.cpp" in WORKFLOW, "C++ repair context must include the authoritative ObjectHandle declaration and implementation")
 require("Open verified-cycle PR and enable conditional auto-merge" in WORKFLOW, "verified completion must be published through a gated PR")
 require('elif [[ "$report_decision" == "limit_reached" ]]' in WORKFLOW, "a verified cycle boundary may merge only after its checks pass")
-require('gh pr merge "$RESULT_BRANCH" --repo "$TARGET_REPOSITORY" --auto --squash --delete-branch' in WORKFLOW, "completion merge must wait for repository-required checks")
+require('gh pr merge "$pr_number" --repo "$TARGET_REPOSITORY" --auto --squash --delete-branch' in WORKFLOW, "completion merge must wait for repository-required checks")
 
 
 CONTINUATION = Path(".github/workflows/continue-cycle.yml").read_text(encoding="utf-8")
@@ -42,6 +42,13 @@ require('if not repair_mode and (decision!="limit_reached" or int(report.get("co
 require("MANDATORY REPAIR CYCLE" in CONTROLLER, "repair continuation must prioritize inherited failures")
 require('if [[ "$report_decision" == "blocked" ]]' in WORKFLOW, "blocked runs without diffs must publish a repair checkpoint")
 require("wait_for_cycle_merge" in CONTROLLER, "next cycle must wait for the prior verified PR to merge")
+require("timeout-minutes: 330" in WORKFLOW, "agent runtime must leave room for bounded recovery")
+require("github.run_id" in WORKFLOW and "cancel-in-progress: false" in WORKFLOW, "independent dispatched runs must not replace a pending run")
+require("gh pr view" in WORKFLOW and "idempotent attempts" in WORKFLOW, "PR publication must be retried idempotently")
+require("timeout-minutes: 350" in CONTINUATION, "merge continuation must have a bounded recovery window")
+require("retry {attempt+1}/5" in CONTROLLER and "15*60" in CONTROLLER, "GitHub API and delayed PR publication must be retried")
+require("temporary.replace(destination)" in Path("scripts/orchestrator.py").read_text(encoding="utf-8"), "cycle reports must be atomically checkpointed")
+require("write_report(report)" in Path("scripts/orchestrator.py").read_text(encoding="utf-8"), "initial and per-step checkpoints must be persisted")
 require("verified tasks are ready for the next cycle" in Path("scripts/orchestrator.py").read_text(encoding="utf-8"), "a tested cycle boundary must be non-failing so the merge gate can run")
 require('target_base_ref' in WORKFLOW and 'prior_cycle_summary' in WORKFLOW, "continuation must preserve stable merge base and task history")
 
