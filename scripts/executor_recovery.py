@@ -34,7 +34,10 @@ def apply_with_format_recovery(
             return apply_reply(reply), errors
         except Exception as exc:
             # Import lazily so the helper remains lightweight and testable.
-            from response_parser import ResponseFormatError
+            try:
+                from .response_parser import ResponseFormatError
+            except ImportError:
+                from response_parser import ResponseFormatError
             if not isinstance(exc, ResponseFormatError):
                 raise
             errors.append(f"attempt {attempt}: {type(exc).__name__}: {exc}")
