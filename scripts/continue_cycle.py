@@ -85,6 +85,11 @@ def main()->int:
     merged=False
     repair_mode=report.get("decision")=="blocked"
     repair_ref=f"studio-ai/cycle-{run_id}-{attempt}" if repair_mode else None
+    if repair_mode:
+        branch_status,_=api_request(token,"GET",f"/repos/{EXPECTED_TARGET}/branches/{urllib.parse.quote(repair_ref or '',safe='')}")
+        if branch_status!=200:
+            print("Repair continuation stopped: the isolated checkpoint branch was not published.")
+            return 0
     if nonempty and not repair_mode:
         merged=wait_for_cycle_merge(token,run_id,attempt)
         if not merged:
