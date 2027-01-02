@@ -73,6 +73,24 @@ def _resolve_source(variable: str, relative: str, root: Path) -> Path | None:
     base = SOURCE_ROOTS.get(variable)
     return root / base / relative if base is not None else None
 
+MANIFEST_TASK_RE = re.compile(
+    r"(?i)\\b(?:makefile(?:\\.common)?|android\\.mk|build manifest|source list|"
+    r"translation unit|build system|linker configuration|compiler flags)\\b"
+)
+
+
+def validate_task_scope(path: str, task: str) -> None:
+    """Require an explicit task-level reason before an agent edits build logic."""
+    if Path(path).name not in {"Makefile", "Makefile.common", "Android.mk"}:
+        return
+    if not isinstance(task, str) or not MANIFEST_TASK_RE.search(task):
+        raise BuildManifestError(
+            f"{path}: edit rejected because the assigned task does not explicitly authorize "
+            "build-manifest or build-configuration work. Keep build manifests unchanged "
+            "for baseline tests, unrelated source fixes, and formatting tasks."
+        )
+
+
 def validate_candidate(path: str, old: str | None, new: str, root: Path) -> None:
     """Reject malformed conditionals, source-list deletion, duplicate entries, and missing new translation units."""
     if Path(path).name not in {"Makefile", "Makefile.common", "Android.mk"}:
