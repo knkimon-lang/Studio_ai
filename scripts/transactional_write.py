@@ -33,8 +33,14 @@ def apply_atomically(root: Path, files: Iterable[tuple[str, str, str | None]]) -
         for name, content, old in prepared:
             path = root / name
             path.parent.mkdir(parents=True, exist_ok=True)
-            if path.resolve().parent != path.parent.resolve() or (path.exists() and path.is_symlink()):
+            resolved = path.resolve(strict=False)
+            if path.is_symlink() or root not in resolved.parents:
                 raise ValueError(f"Refusing symlink or redirected write target: {name}")
+            if any(parent.is_symlink() for parent in path.parents if parent != root):
+                raise ValueError(f"Refusing symlinked parent directory: {name}")
+            current = path.read_text(encoding="utf-8") if path.is_file() else None
+            if current != old:
+                raise RuntimeError(f"Concurrent modification detected before commit: {name}")
             mode = path.stat().st_mode & 0o777 if path.exists() else 0o644
             old_modes[name] = mode
             staged[name] = _stage(path, content.encode("utf-8"), mode)
