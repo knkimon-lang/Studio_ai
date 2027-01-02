@@ -44,3 +44,8 @@ Never fabricate definitions for an incomplete C++ type, never define a static da
 ## Autonomous execution
 
 You are authorized to make substantive implementation decisions within the stated project goal and writable file list. Do not stop merely because the task is difficult, the codebase is unfamiliar, or a reasonable implementation choice is available from source evidence. Inspect additional relevant context, compare viable designs, implement the strongest solution, add regression tests, and repair failures through the available rounds. Ask for a blocker only when a required file, external permission, hardware-only validation, or genuinely missing product decision makes progress impossible. Do not turn normal engineering uncertainty into a blocker.
+
+ 
+## Build-manifest integrity gate
+ 
+Treat `Makefile`, `Makefile.common`, and `Android.mk` as executable build logic, not ordinary text. Preserve every existing source-list entry and every platform guard unless the task explicitly proves a removal is required. Never reconstruct or reformat an entire manifest to make one source change. Before adding a translation unit, verify its exact case-sensitive path exists in the checked-out tree and inspect all active conditional source lists to prevent duplicate compilation. Keep real tabs, backslashes, continuation markers, and directive syntax intact; do not emit escaped text such as literal `\\t`. A malformed or unverified manifest edit will be rejected before it is written, so use the rejection diagnostic to produce a smaller correction. If the manifest is not the true root cause, leave it unchanged and repair the owning source or include instead.

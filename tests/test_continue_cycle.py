@@ -40,10 +40,25 @@ class ContinuationTests(unittest.TestCase):
     def test_empty_patch_continues_without_pr_merge(self):
         self.assertEqual(build_next_inputs(report(), False, False)["target_ref"], "n64-local-netplay")
 
-    def test_blocked_or_complete_does_not_chain(self):
+    def test_blocked_cycle_resumes_from_isolated_checkpoint(self):
         value = report()
         value["decision"] = "blocked"
-        self.assertIsNone(build_next_inputs(value, False, False))
+        value["completed_steps"] = 0
+        value["steps"] = [{"step": 1, "task": "Repair Android build", "checks_passed": False,
+                           "check_log": "missing source file", "changed": []}]
+        result = build_next_inputs(value, False, False, "studio-ai/cycle-12345-1")
+        self.assertEqual(result["target_ref"], "studio-ai/cycle-12345-1")
+        self.assertEqual(result["cycle_index"], "2")
+        self.assertIn("MANDATORY REPAIR CYCLE", result["project_goal"])
+        self.assertIn("missing source file", result["prior_cycle_summary"])
+
+    def test_blocked_cycle_without_checkpoint_does_not_chain(self):
+        value = report()
+        value["decision"] = "blocked"
+        self.assertIsNone(build_next_inputs(value, True, False))
+
+    def test_complete_does_not_chain(self):
+        value = report()
         value["decision"] = "complete"
         self.assertIsNone(build_next_inputs(value, True, True))
 
