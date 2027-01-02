@@ -29,4 +29,10 @@ def parse_file_blocks(reply: str) -> list[tuple[str, str]]:
         raise ResponseFormatError(
             f"incomplete FILE block detected ({len(blocks)} complete of {len(headers)} headers)"
         )
+    normalized = [path.strip() for path, _ in blocks]
+    if len(normalized) != len(set(normalized)):
+        duplicates = sorted({path for path in normalized if normalized.count(path) > 1})
+        raise ResponseFormatError(
+            "duplicate FILE block path(s): " + ", ".join(duplicates)
+        )
     return [(path.strip(), content) for path, content in blocks]
