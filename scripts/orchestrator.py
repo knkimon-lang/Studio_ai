@@ -405,18 +405,39 @@ def run_checks() -> tuple[bool, str]:
     logs = []
     if CHECK_PROFILE == "n64-full":
         for suite in ("netplay/tests", "viewport/tests"):
+            clean_before = subprocess.run(
+                ["make", "-C", suite, "clean"],
+                cwd=ROOT, capture_output=True, text=True,
+                timeout=bounded_timeout(60), check=False,
+            )
+            logs.append(
+                f"=== {suite} pre-test clean ===\n"
+                f"{clean_before.stdout}\n{clean_before.stderr}"
+            )
+            if clean_before.returncode != 0:
+                logs.append(f"Pre-test clean failed for {suite}: {clean_before.returncode}")
+                return False, "\n".join(logs)[-30000:]
+
             proc = subprocess.run(
                 ["make", "-C", suite, "test"],
                 cwd=ROOT, capture_output=True, text=True,
                 timeout=bounded_timeout(600), check=False,
             )
             logs.append(f"=== {suite} ===\n{proc.stdout}\n{proc.stderr}")
-            subprocess.run(
+
+            clean_after = subprocess.run(
                 ["make", "-C", suite, "clean"],
                 cwd=ROOT, capture_output=True, text=True,
                 timeout=bounded_timeout(60), check=False,
             )
-            if proc.returncode != 0:
+            logs.append(
+                f"=== {suite} post-test clean ===\n"
+                f"{clean_after.stdout}\n{clean_after.stderr}"
+            )
+            if proc.returncode != 0 or clean_after.returncode != 0:
+                logs.append(
+                    f"{suite}: test_exit={proc.returncode}, post_clean_exit={clean_after.returncode}"
+                )
                 return False, "\n".join(logs)[-30000:]
 
     if CHECK_PROFILE in {"n64-android-arm64", "n64-full"}:
@@ -684,6 +705,7 @@ def main() -> int:
                         "Implement the assigned behavior or test gap; do not make cosmetic edits."
                     )
                 else:
+                    report["current_stage"] = "automated_checks"
                     check_ok, check_log = run_checks()
                 if check_ok:
                     break
