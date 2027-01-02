@@ -18,9 +18,10 @@ def select_distinct_reviewer_model(
         if requested == primary:
             raise ModelRoleError("reviewer model must differ from the planner/executor model")
         return requested
-    for candidate in preferred:
-        if candidate in available and candidate != primary:
-            return candidate
+    ordered = [candidate for candidate in preferred if candidate in available and candidate != primary]
+    ordered.extend(sorted(available - {primary} - set(ordered)))
+    if ordered:
+        return ordered[0]
     raise ModelRoleError(
-        "no distinct reviewer model is available; refusing same-model self-review"
+        "no distinct reviewer model is available; caller must record same-model fallback explicitly"
     )
