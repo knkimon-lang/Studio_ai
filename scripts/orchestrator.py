@@ -46,10 +46,20 @@ def required(name: str) -> str:
         raise ValueError(f"Missing required secret or input: {name}")
     return value
 
+
+def bounded_timeout(limit: int) -> int:
+    if CYCLE_DEADLINE is None:
+        return limit
+    remaining = CYCLE_DEADLINE - time.monotonic()
+    if remaining <= 1:
+        raise RuntimeError("CYCLE_BUDGET_EXHAUSTED: cycle time budget is exhausted.")
+    return max(1, min(limit, int(remaining)))
+
 NVIDIA_KEY = env("NVIDIA_API_KEY") or required("AI_API_KEY")
 NVIDIA_BASE = env("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1").rstrip("/")
 NVIDIA_MODEL = env("NVIDIA_MODEL", "auto")
 SELECTED_NVIDIA_MODEL = ""
+CYCLE_DEADLINE: float | None = None
 GOAL = required("PROJECT_GOAL")
 RAW_TARGETS = required("TARGETS")
 CHECK_PROFILE = env("CHECK_PROFILE", "python").lower()
@@ -147,7 +157,8 @@ def _nvidia_chat_request(model: str, messages: list[dict[str, str]], role: str,
     opener = urllib.request.build_opener(NoRedirect())
     for attempt in range(4):
         try:
-            with opener.open(request, timeout=timeout) as response:
+            request_timeout = bounded_timeout(timeout)
+            with opener.open(request, timeout=request_timeout) as response:
                 raw = response.read(MAX_REPLY_BYTES + 1)
             if len(raw) > MAX_REPLY_BYTES:
                 raise RuntimeError(f"NVIDIA {role} response exceeded size limit")
@@ -162,11 +173,19 @@ def _nvidia_chat_request(model: str, messages: list[dict[str, str]], role: str,
             if exc.code not in {429, 500, 502, 503, 504} or attempt == 3:
                 raise RuntimeError(f"NVIDIA {role} HTTP {exc.code}: {detail}") from exc
             retry = exc.headers.get("Retry-After", "")
-            time.sleep(min(20, int(retry)) if retry.isdigit() else 2 ** attempt)
+            delay = min(20, int(retry)) if retry.isdigit() else 2 ** attempt
+            if CYCLE_DEADLINE is not None:
+                delay = min(delay, max(0, CYCLE_DEADLINE - time.monotonic()))
+            if delay > 0:
+                time.sleep(delay)
         except (urllib.error.URLError, TimeoutError) as exc:
             if attempt == 3:
                 raise RuntimeError(f"NVIDIA {role} connection failed: {exc}") from exc
-            time.sleep(2 ** attempt)
+            delay = 2 ** attempt
+            if CYCLE_DEADLINE is not None:
+                delay = min(delay, max(0, CYCLE_DEADLINE - time.monotonic()))
+            if delay > 0:
+                time.sleep(delay)
     raise RuntimeError(f"NVIDIA {role} retry limit reached")
 
 
@@ -318,13 +337,13 @@ def run_checks() -> tuple[bool, str]:
             proc = subprocess.run(
                 ["make", "-C", suite, "test"],
                 cwd=ROOT, capture_output=True, text=True,
-                timeout=600, check=False,
+                timeout=bounded_timeout(600), check=False,
             )
             logs.append(f"=== {suite} ===\n{proc.stdout}\n{proc.stderr}")
             subprocess.run(
                 ["make", "-C", suite, "clean"],
                 cwd=ROOT, capture_output=True, text=True,
-                timeout=60, check=False,
+                timeout=bounded_timeout(60), check=False,
             )
             if proc.returncode != 0:
                 return False, "\n".join(logs)[-30000:]
@@ -349,7 +368,7 @@ def run_checks() -> tuple[bool, str]:
                 f"NDK_OUT={obj_dir}", f"NDK_LIBS_OUT={libs_dir}",
                 "APP_ABI=arm64-v8a", "APP_PLATFORM=android-21",
             ],
-            cwd=ROOT, capture_output=True, text=True, timeout=1200, check=False,
+            cwd=ROOT, capture_output=True, text=True, timeout=bounded_timeout(1200), check=False,
         )
         logs.append(f"=== Android ARM64 NDK build ===\n{proc.stdout}\n{proc.stderr}")
         output = libs_dir / "arm64-v8a" / "libretro.so"
@@ -374,7 +393,7 @@ def run_checks() -> tuple[bool, str]:
         proc = subprocess.run(
             [sys.executable, "-m", "py_compile", *files],
             cwd=ROOT, env=env_copy, capture_output=True, text=True,
-            timeout=90, check=False,
+            timeout=bounded_timeout(90), check=False,
         )
         log = (proc.stdout + "\n" + proc.stderr).strip()
         return proc.returncode == 0, log or f"py_compile exit code: {proc.returncode}"
@@ -455,7 +474,8 @@ REVIEWER_SYSTEM = "\n\n".join(filter(None, [
 ]))
 
 def main() -> int:
-    global SELECTED_NVIDIA_MODEL
+    global SELECTED_NVIDIA_MODEL, CYCLE_DEADLINE
+    CYCLE_DEADLINE = time.monotonic() + 4 * 60 * 60 + 30 * 60
     report = {
         "goal": GOAL, "targets": TARGETS, "steps": [],
         "target_repository": TARGET_REPOSITORY, "target_ref": TARGET_REF,
