@@ -49,6 +49,10 @@ require("timeout-minutes: 350" in CONTINUATION, "merge continuation must have a 
 require("retry {attempt+1}/5" in CONTROLLER and "15*60" in CONTROLLER, "GitHub API and delayed PR publication must be retried")
 require("temporary.replace(destination)" in Path("scripts/orchestrator.py").read_text(encoding="utf-8"), "cycle reports must be atomically checkpointed")
 require("write_report(report)" in Path("scripts/orchestrator.py").read_text(encoding="utf-8"), "initial and per-step checkpoints must be persisted")
+require("expected_targets_sha256" in Path("scripts/orchestrator.py").read_text(encoding="utf-8"), "N64 writable paths must be pinned to the reviewed allowlist")
+require("CYCLE_BUDGET_EXHAUSTED" in Path("scripts/orchestrator.py").read_text(encoding="utf-8"), "model and test execution must obey a global cycle budget")
+require("oldest active autonomous cycle" in WORKFLOW, "only one active cycle may enter model execution")
+require("already active; bootstrap dispatch was skipped" in Path(".github/workflows/bootstrap-cycle.yml").read_text(encoding="utf-8"), "bootstrap must not launch a duplicate active cycle")
 require("verified tasks are ready for the next cycle" in Path("scripts/orchestrator.py").read_text(encoding="utf-8"), "a tested cycle boundary must be non-failing so the merge gate can run")
 require('target_base_ref' in WORKFLOW and 'prior_cycle_summary' in WORKFLOW, "continuation must preserve stable merge base and task history")
 

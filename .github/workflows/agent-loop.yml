@@ -197,6 +197,24 @@ jobs:
           fi
           test -f target/libretro/jni/Android.mk
 
+      - name: Admit only the oldest active autonomous cycle
+        id: admission
+        env:
+          GH_TOKEN: ${{ secrets.KNKIMON }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          oldest="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow agent-loop.yml \
+            --status in_progress --limit 100 --json databaseId --jq '[.[].databaseId] | min')"
+          if [[ -z "$oldest" || "$oldest" == "null" || "$oldest" == "$CURRENT_RUN_ID" ]]; then
+            echo "admitted=true" >> "$GITHUB_OUTPUT"
+            echo "This is the oldest active cycle; execution admitted." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "admitted=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Cycle deferred because older active run $oldest owns the execution slot."
+            echo "This run was safely deferred; an older active cycle owns the execution slot." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
@@ -215,6 +233,7 @@ jobs:
 
       - name: Run NVIDIA autonomous cycle
         id: agent
+        if: steps.admission.outputs.admitted == 'true'
         working-directory: target
         env:
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
