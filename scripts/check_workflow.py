@@ -37,7 +37,7 @@ CONTINUATION = Path(".github/workflows/continue-cycle.yml").read_text(encoding="
 CONTROLLER = Path("scripts/continue_cycle.py").read_text(encoding="utf-8")
 require("workflow_run:" in CONTINUATION and 'workflows: ["Studio_ai Autonomous Cycle"]' in CONTINUATION, "completed autonomous runs must trigger continuation controller")
 require("max_cycles" in CONTROLLER and "cycle<maximum<=10" in CONTROLLER, "continuation must enforce finite cycle budget")
-require('decision in {"blocked","error"} and repair_ref is not None' in CONTROLLER, "blocked/error runs may resume only from a published isolated checkpoint")
+require('((decision=="blocked" and failed_checks) or (decision=="error" and patch_nonempty)) and repair_ref is not None' in CONTROLLER, "blocked/error runs may resume only from a published isolated checkpoint")
 require('if not repair_mode and (decision!="limit_reached" or int(report.get("completed_steps",0))<1)' in CONTROLLER, "ordinary continuation requires verified progress")
 require("MANDATORY REPAIR CYCLE" in CONTROLLER, "repair continuation must prioritize inherited failures")
 require('if [[ "$report_decision" == "blocked" ]]' in WORKFLOW, "blocked runs without diffs must publish a repair checkpoint")
