@@ -95,7 +95,11 @@ def main()->int:
     patch=Path(os.environ["PREVIOUS_PATCH"]);nonempty=patch.is_file() and patch.stat().st_size>0
     merged=False
     decision=report.get("decision")
-    failed_checks=any(isinstance(item,dict) and item.get("checks_passed") is False for item in report.get("steps",[]))
+    failed_checks=any(
+        isinstance(item, dict) and item.get("checks_passed") is False
+        and item.get("failure_kind", "automated_checks") != "semantic_progress"
+        for item in report.get("steps", [])
+    )
     if decision=="complete":
         print("Project completion was verified; no further cycle is required.")
         return 0
