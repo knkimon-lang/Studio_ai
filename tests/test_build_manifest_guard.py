@@ -23,6 +23,10 @@ class BuildManifestGuardTests(unittest.TestCase):
         new = old.replace("ifeq ($(GLES3),1)", "ifeq ($(GLES3),1) # android")
         validate_candidate("Makefile.common", old, new, self.root)
 
+    def test_accepts_else_if_chain(self):
+        content = "ifeq ($(A),1)\\nX=1\\nelse ifeq ($(B),1)\\nX=2\\nelse\\nX=3\\nendif\\n"
+        validate_candidate("Makefile.common", "", content, self.root)
+
     def test_rejects_literal_escaped_tabs(self):
         with self.assertRaisesRegex(BuildManifestError, "backslash-t"):
             validate_candidate("Makefile.common", "", "else\\\\t\\\\t\n", self.root)
