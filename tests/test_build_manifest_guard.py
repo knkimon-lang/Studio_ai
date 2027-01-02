@@ -1,0 +1,56 @@
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from build_manifest_guard import BuildManifestError, validate_candidate
+
+
+class BuildManifestGuardTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        (self.root / "GLideN64/src/Graphics").mkdir(parents=True)
+        (self.root / "GLideN64/src/Graphics/Existing.cpp").write_text("// existing")
+        (self.root / "GLideN64/src/Graphics/Added.cpp").write_text("// added")
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_accepts_balanced_minimal_makefile_edit(self):
+        old = "ifeq ($(GLES3),1)\nSOURCES_CXX += $(VIDEODIR_GLIDEN64)/src/Graphics/Existing.cpp\nendif\n"
+        new = old.replace("ifeq ($(GLES3),1)", "ifeq ($(GLES3),1) # android")
+        validate_candidate("Makefile.common", old, new, self.root)
+
+    def test_rejects_literal_escaped_tabs(self):
+        with self.assertRaisesRegex(BuildManifestError, "backslash-t"):
+            validate_candidate("Makefile.common", "", "else\\\\t\\\\t\n", self.root)
+
+    def test_rejects_unbalanced_else(self):
+        with self.assertRaisesRegex(BuildManifestError, "else without"):
+            validate_candidate("Makefile.common", "", "else\n", self.root)
+
+    def test_rejects_unterminated_conditional(self):
+        with self.assertRaisesRegex(BuildManifestError, "unterminated"):
+            validate_candidate("Makefile.common", "", "ifeq ($(X),1)\n", self.root)
+
+    def test_rejects_deleting_existing_source_entry(self):
+        old = "SOURCES_CXX += $(VIDEODIR_GLIDEN64)/src/Graphics/Existing.cpp\n"
+        with self.assertRaisesRegex(BuildManifestError, "entries were removed"):
+            validate_candidate("Makefile.common", old, "", self.root)
+
+    def test_rejects_new_nonexistent_gliden64_source(self):
+        old = "SOURCES_CXX += $(VIDEODIR_GLIDEN64)/src/Graphics/Existing.cpp\n"
+        new = old + "SOURCES_CXX += $(VIDEODIR_GLIDEN64)/src/Graphics/Missing.cpp\n"
+        with self.assertRaisesRegex(BuildManifestError, "does not exist"):
+            validate_candidate("Makefile.common", old, new, self.root)
+
+    def test_accepts_new_existing_gliden64_source(self):
+        old = "SOURCES_CXX += $(VIDEODIR_GLIDEN64)/src/Graphics/Existing.cpp\n"
+        new = old + "SOURCES_CXX += $(VIDEODIR_GLIDEN64)/src/Graphics/Added.cpp\n"
+        validate_candidate("Makefile.common", old, new, self.root)
+
+
+if __name__ == "__main__":
+    unittest.main()
