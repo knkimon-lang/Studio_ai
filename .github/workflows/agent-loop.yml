@@ -106,7 +106,7 @@ jobs:
       - name: Validate agent code and prompt bundle
         run: |
           set -euo pipefail
-          python3 -m py_compile studio-ai/scripts/orchestrator.py studio-ai/scripts/dispatch_cycle.py studio-ai/scripts/response_parser.py
+          python3 -m py_compile studio-ai/scripts/orchestrator.py studio-ai/scripts/dispatch_cycle.py studio-ai/scripts/response_parser.py studio-ai/scripts/build_manifest_guard.py
           python3 -m unittest discover -s studio-ai/tests -p 'test_*.py' -v
           test -s studio-ai/prompts/engineering-charter.md
           test -s studio-ai/prompts/creative-playbook.md
