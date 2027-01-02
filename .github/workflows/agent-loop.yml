@@ -42,7 +42,7 @@ on:
         default: "auto"
         type: string
       reviewer_model:
-        description: "auto selects a different NVIDIA model for independent code review; or enter a distinct exact model ID"
+        description: "auto prefers a different NVIDIA reviewer model and records an explicit same-model fallback if no alternate is available; or enter a distinct exact model ID"
         required: true
         default: "auto"
         type: string
