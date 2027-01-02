@@ -571,7 +571,10 @@ def main() -> int:
                 try:
                     raw_review = call_nvidia(reviewer_messages, "reviewer")
                     review = parse_json_reply(raw_review)
-                    if usable_review(review):
+                    attempted_tasks = [str(item.get("task", "")) for item in history] + [task]
+                    if (usable_review(review) and (
+                            review.get("decision") != "continue"
+                            or not is_duplicate_task(str(review.get("next_instruction", "")), attempted_tasks))):
                         break
                     reviewer_recovery_errors.append(
                         f"attempt {reviewer_attempt + 1}: reviewer JSON did not satisfy the decision contract"
@@ -591,7 +594,12 @@ def main() -> int:
                     )},
                 ])
 
-            if not usable_review(review):
+            attempted_tasks = [str(item.get("task", "")) for item in history] + [task]
+            review_task_is_duplicate = (
+                isinstance(review, dict) and review.get("decision") == "continue"
+                and is_duplicate_task(str(review.get("next_instruction", "")), attempted_tasks)
+            )
+            if not usable_review(review) or review_task_is_duplicate:
                 report["current_stage"] = "planner_recovery"
                 completed_tasks = [str(item.get("task", "")) for item in history] + [task]
                 recovery_payload = {
