@@ -536,6 +536,10 @@ def main() -> int:
                 report["steps"].append({
                     "step": step, "task": task, "changed": changed_all,
                     "checks_passed": False, "check_log": check_log,
+                    "failure_kind": (
+                        "semantic_progress" if check_log.startswith("SEMANTIC_CHANGE_REQUIRED")
+                        else "automated_checks"
+                    ),
                 })
                 report.update(
                     decision="blocked", final_review="Automated checks still fail after repair limit.",
