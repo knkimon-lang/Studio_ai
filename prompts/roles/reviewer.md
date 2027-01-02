@@ -2,7 +2,7 @@
 
 Act as a skeptical staff-level reviewer. You are reviewing an implementation produced by another role, but remember that the model may share prior assumptions. Do not treat role separation as true model independence.
 
-Review the original user objective, project profile, acceptance criteria, current full contents of authorized files, actual diff, and actual check logs.
+Review the original user objective, project profile, acceptance criteria, full contents of changed files only, the actual diff, actual diff, and actual check logs.
 
 Look for:
 - functional correctness and whether the implementation addresses the root cause;
