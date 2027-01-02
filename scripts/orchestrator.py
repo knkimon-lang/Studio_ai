@@ -27,13 +27,19 @@ try:
 except ImportError:  # direct script execution from the target repository
     from response_parser import ResponseFormatError, parse_file_blocks
 try:
+    from .json_contract import JSONContractError, parse_object
+    from .transactional_write import apply_atomically
+except ImportError:  # direct script execution from the target repository
+    from json_contract import JSONContractError, parse_object
+    from transactional_write import apply_atomically
+try:
     from .build_manifest_guard import BuildManifestError, validate_candidate, validate_task_scope
 except ImportError:  # direct script execution from the target repository
     from build_manifest_guard import BuildManifestError, validate_candidate, validate_task_scope
 try:
-    from .review_contract import has_semantic_change, is_duplicate_task, usable_review
+    from .review_contract import has_semantic_change, is_duplicate_task, usable_review, valid_planner_plan
 except ImportError:  # direct script execution from the target repository
-    from review_contract import has_semantic_change, is_duplicate_task, usable_review
+    from review_contract import has_semantic_change, is_duplicate_task, usable_review, valid_planner_plan
 PROTECTED_DIRS = {".git", ".github", "__pycache__", ".venv", "venv", "node_modules"}
 PROTECTED_FILES = {".env", ".env.local", ".env.production", "agent_loop.py", "orchestrator.py"}
 
@@ -263,20 +269,10 @@ def call_nvidia(messages: list[dict[str, str]], role: str) -> str:
     return _nvidia_chat_request(SELECTED_NVIDIA_MODEL, messages, role)
 
 def parse_json_reply(reply: str) -> dict:
-    candidate = reply.strip()
-    if candidate.startswith(FENCE):
-        candidate = re.sub(r"^" + re.escape(FENCE) + r"(?:json)?\s*", "", candidate)
-        candidate = re.sub(r"\s*" + re.escape(FENCE) + r"$", "", candidate)
     try:
-        value = json.loads(candidate)
-    except json.JSONDecodeError:
-        match = re.search(r"\{.*\}", candidate, re.DOTALL)
-        if not match:
-            raise RuntimeError("Reviewer did not return a JSON object")
-        value = json.loads(match.group(0))
-    if not isinstance(value, dict):
-        raise RuntimeError("Reviewer response must be a JSON object")
-    return value
+        return parse_object(reply)
+    except JSONContractError as exc:
+        raise RuntimeError(f"Model response contract rejected: {exc}") from exc
 
 def read_targets() -> dict[str, str]:
     result, total = {}, 0
@@ -313,14 +309,7 @@ def apply_response(reply: str, task: str = "") -> list[str]:
         validate_candidate(name, old, content, ROOT)
         prepared.append((name, content, old))
 
-    changed = []
-    for name, content, old in prepared:
-        if old != content:
-            path = ROOT / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(content, encoding="utf-8", newline="\n")
-            changed.append(name)
-    return changed
+    return apply_atomically(ROOT, prepared)
 
 def response_diagnostics(reply: str) -> dict:
     # Store only metadata and a one-way digest; never persist raw model output.
@@ -506,12 +495,12 @@ def main() -> int:
                 "instruction": ("ابدأ بخطوة عملية واحدة تحقق جزءاً من الهدف. راجع سجل الدورات السابقة، ولا تكرر مهمة أُنجزت واختبارها نجح إلا إذا ظهر تراجع مثبت. " if PRIOR_CYCLE_SUMMARY else "ابدأ بخطوة عملية واحدة تحقق جزءاً من الهدف. ") + "لا تنهِ المشروع هنا.",
             }, ensure_ascii=False)},
         ], "planner"))
+        if not valid_planner_plan(plan):
+            raise RuntimeError("NVIDIA planner response did not satisfy the strict decision contract")
         if plan.get("decision") == "blocked":
             report.update(decision="blocked", final_review=str(plan.get("review", "Planner blocked.")))
             return 1
-        task = str(plan.get("next_instruction", "")).strip()
-        if not task:
-            raise RuntimeError("NVIDIA planner returned no next_instruction")
+        task = plan["next_instruction"].strip()
 
         for step in range(1, MAX_STEPS + 1):
             changed_all, check_ok, check_log = [], True, "Not run"
@@ -658,7 +647,7 @@ def main() -> int:
                     "completed_or_attempted_tasks": completed_tasks,
                     "prior_cycle_summary": PRIOR_CYCLE_SUMMARY,
                     "instruction": (
-                        "The reviewer failed its output contract twice. Select exactly one next, "
+                        "The reviewer failed its output contract after three attempts. Select exactly one next, "
                         "distinct, evidence-backed implementation task from the original goal and "
                         "current source. Do not repeat listed tasks. Return strict JSON with "
                         "decision=continue and a non-empty next_instruction, or blocked only for "
@@ -676,7 +665,9 @@ def main() -> int:
                         raw_recovery = call_nvidia(recovery_messages, "planner")
                         candidate = parse_json_reply(raw_recovery)
                         candidate_task = str(candidate.get("next_instruction", "")).strip()
-                        if (candidate.get("decision") == "continue" and candidate_task
+                        if (valid_planner_plan(candidate)
+                                and candidate.get("decision") == "continue"
+                                and candidate_task
                                 and not is_duplicate_task(candidate_task, completed_tasks)):
                             recovery = candidate
                             break
