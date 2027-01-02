@@ -30,6 +30,10 @@ try:
     from .build_manifest_guard import BuildManifestError, validate_candidate
 except ImportError:  # direct script execution from the target repository
     from build_manifest_guard import BuildManifestError, validate_candidate
+try:
+    from .review_contract import has_semantic_change, is_duplicate_task, usable_review
+except ImportError:  # direct script execution from the target repository
+    from review_contract import has_semantic_change, is_duplicate_task, usable_review
 PROTECTED_DIRS = {".git", ".github", "__pycache__", ".venv", "venv", "node_modules"}
 PROTECTED_FILES = {".env", ".env.local", ".env.production", "agent_loop.py", "orchestrator.py"}
 
@@ -375,6 +379,7 @@ def git_diff() -> str:
     )
     return proc.stdout[-60000:]
 
+
 def write_report(report: dict) -> None:
     report["finished_at_epoch"] = int(time.time())
     Path("/tmp/studio_ai_report.json").write_text(
@@ -517,13 +522,24 @@ def main() -> int:
                     check_log = "PRE-APPLY BUILD-MANIFEST REJECTION: " + str(guard_error)
                     continue
                 changed_all.extend(p for p in changed if p not in changed_all)
-                check_ok, check_log = run_checks()
+                if not has_semantic_change(git_diff()):
+                    check_ok = False
+                    check_log = (
+                        "SEMANTIC_CHANGE_REQUIRED: empty or formatting-only diff. Implement the "
+                        "assigned behavior or test gap; do not make cosmetic edits."
+                    )
+                else:
+                    check_ok, check_log = run_checks()
                 if check_ok:
                     break
             if not check_ok:
                 report["steps"].append({
                     "step": step, "task": task, "changed": changed_all,
                     "checks_passed": False, "check_log": check_log,
+                    "failure_kind": (
+                        "semantic_progress" if check_log.startswith("SEMANTIC_CHANGE_REQUIRED")
+                        else "automated_checks"
+                    ),
                 })
                 report.update(
                     decision="blocked", final_review="Automated checks still fail after repair limit.",
@@ -549,10 +565,105 @@ def main() -> int:
                 ),
             }
             report["current_stage"] = "reviewer"
-            review = parse_json_reply(call_nvidia([
+            reviewer_messages = [
                 {"role": "system", "content": REVIEWER_SYSTEM},
                 {"role": "user", "content": json.dumps(review_payload, ensure_ascii=False)},
-            ], "reviewer"))
+            ]
+            review = {}
+            reviewer_recovery_errors = []
+            for reviewer_attempt in range(2):
+                try:
+                    raw_review = call_nvidia(reviewer_messages, "reviewer")
+                    review = parse_json_reply(raw_review)
+                    attempted_tasks = [str(item.get("task", "")) for item in history] + [task]
+                    if (usable_review(review) and (
+                            review.get("decision") != "continue"
+                            or not is_duplicate_task(str(review.get("next_instruction", "")), attempted_tasks))):
+                        break
+                    reviewer_recovery_errors.append(
+                        f"attempt {reviewer_attempt + 1}: reviewer JSON did not satisfy the decision contract"
+                    )
+                except (RuntimeError, ValueError, json.JSONDecodeError) as review_error:
+                    reviewer_recovery_errors.append(
+                        f"attempt {reviewer_attempt + 1}: {type(review_error).__name__}: {review_error}"
+                    )
+                    raw_review = ""
+                reviewer_messages.extend([
+                    {"role": "assistant", "content": raw_review[:MAX_REPLY_BYTES]},
+                    {"role": "user", "content": (
+                        "REVIEW CONTRACT RECOVERY. Return one strict JSON object matching the "
+                        "reviewer schema. If not proven complete, decision must be continue and "
+                        "next_instruction must be one concrete non-duplicate engineering task. "
+                        "Use blocked only for a real blocker and explain it. Do not omit fields."
+                    )},
+                ])
+
+            attempted_tasks = [str(item.get("task", "")) for item in history] + [task]
+            review_task_is_duplicate = (
+                isinstance(review, dict) and review.get("decision") == "continue"
+                and is_duplicate_task(str(review.get("next_instruction", "")), attempted_tasks)
+            )
+            if not usable_review(review) or review_task_is_duplicate:
+                report["current_stage"] = "planner_recovery"
+                completed_tasks = [str(item.get("task", "")) for item in history] + [task]
+                recovery_payload = {
+                    "phase": "reviewer_contract_recovery",
+                    "original_user_goal": GOAL,
+                    "current_task_already_checked": task,
+                    "reviewer_recovery_errors": reviewer_recovery_errors,
+                    "reviewer_response": review,
+                    "current_diff": git_diff(),
+                    "completed_or_attempted_tasks": completed_tasks,
+                    "prior_cycle_summary": PRIOR_CYCLE_SUMMARY,
+                    "instruction": (
+                        "The reviewer failed its output contract twice. Select exactly one next, "
+                        "distinct, evidence-backed implementation task from the original goal and "
+                        "current source. Do not repeat listed tasks. Return strict JSON with "
+                        "decision=continue and a non-empty next_instruction, or blocked only for "
+                        "a concrete blocker. Never claim completion in this recovery response."
+                    ),
+                }
+                try:
+                    recovery = parse_json_reply(call_nvidia([
+                        {"role": "system", "content": PLANNER_SYSTEM},
+                        {"role": "user", "content": json.dumps(recovery_payload, ensure_ascii=False)},
+                    ], "planner"))
+                    recovered_task = str(recovery.get("next_instruction", "")).strip()
+                    if (recovery.get("decision") != "continue" or not recovered_task
+                            or is_duplicate_task(recovered_task, completed_tasks)):
+                        report.update(
+                            decision="blocked",
+                            final_review=(
+                                "Reviewer contract failed twice and planner recovery did not produce "
+                                "a distinct valid next task. No unreviewed result can be published."
+                            ),
+                            reviewer_recovery_errors=reviewer_recovery_errors,
+                            completion_signal="",
+                        )
+                        return 1
+                    review = {
+                        "score": 0, "goal_met": False, "decision": "continue",
+                        "completion_signal": "",
+                        "review": "Reviewer output contract recovered through planner fallback.",
+                        "evidence": [],
+                        "unmet_requirements": ["Project acceptance criteria remain unproven."],
+                        "acceptance_checks": [],
+                        "next_instruction": recovered_task,
+                    }
+                    report["planner_recovery_diagnostics"] = response_diagnostics(
+                        json.dumps(recovery, ensure_ascii=False)
+                    )
+                except Exception as recovery_error:
+                    report.update(
+                        decision="blocked",
+                        final_review=(
+                            "Reviewer contract failed twice and bounded planner recovery failed: "
+                            f"{type(recovery_error).__name__}: {recovery_error}"
+                        ),
+                        reviewer_recovery_errors=reviewer_recovery_errors,
+                        completion_signal="",
+                    )
+                    return 1
             try:
                 score = int(review.get("score", 0))
             except (TypeError, ValueError):
@@ -600,10 +711,14 @@ def main() -> int:
                 return 1
 
             task = str(review.get("next_instruction", "")).strip()
-            if not task:
+            previous_tasks = [str(item.get("task", "")) for item in history]
+            if not task or is_duplicate_task(task, previous_tasks):
                 report.update(
                     decision="blocked",
-                    final_review="Reviewer did not provide a next task and did not prove completion.",
+                    final_review=(
+                        "Reviewer/planner did not provide a distinct next task. "
+                        "Duplicate or empty tasks are rejected to prevent repeated cycles."
+                    ),
                     completion_signal="",
                 )
                 return 1
