@@ -41,7 +41,7 @@ try:
 except ImportError:  # direct script execution from the target repository
     from build_manifest_guard import BuildManifestError, validate_candidate, validate_task_scope
 try:
-    from .review_contract import has_semantic_change, is_duplicate_task, usable_review, valid_planner_plan
+    from .review_contract import has_semantic_file_delta, is_duplicate_task, usable_review, valid_planner_plan
 except ImportError:  # direct script execution from the target repository
     from review_contract import has_semantic_change, is_duplicate_task, usable_review, valid_planner_plan
 try:
@@ -580,6 +580,10 @@ def main() -> int:
         task = plan["next_instruction"].strip()
 
         for step in range(1, MAX_STEPS + 1):
+            # Snapshot the authorized source tree at this task boundary. A previous
+            # task's cumulative git diff must never count as progress for this task.
+            step_before = read_targets()
+            step_before_exists = {name: (ROOT / name).is_file() for name in TARGETS}
             changed_all, check_ok, check_log = [], True, "Not run"
             for fix_round in range(1, MAX_FIX_ROUNDS + 1):
                 prompt = (
@@ -655,11 +659,16 @@ def main() -> int:
                     check_log = "PRE-APPLY BUILD-MANIFEST REJECTION: " + str(guard_error)
                     continue
                 changed_all.extend(p for p in changed if p not in changed_all)
-                if not has_semantic_change(git_diff()):
+                step_after = read_targets()
+                step_after_exists = {name: (ROOT / name).is_file() for name in TARGETS}
+                if not has_semantic_file_delta(
+                    step_before, step_after, step_before_exists, step_after_exists
+                ):
                     check_ok = False
                     check_log = (
-                        "SEMANTIC_CHANGE_REQUIRED: empty or formatting-only diff. Implement the "
-                        "assigned behavior or test gap; do not make cosmetic edits."
+                        "SEMANTIC_CHANGE_REQUIRED: this task produced no semantic change relative "
+                        "to its own starting snapshot. Earlier cycle diffs do not count as progress. "
+                        "Implement the assigned behavior or test gap; do not make cosmetic edits."
                     )
                 else:
                     check_ok, check_log = run_checks()
