@@ -97,5 +97,36 @@ class ContinuationTests(unittest.TestCase):
         self.assertIsNone(build_next_inputs(value, True, True))
 
 
+    def test_strictly_rejects_wrong_repository_and_base(self):
+        value = report()
+        value["target_repository"] = "attacker/other"
+        self.assertIsNone(build_next_inputs(value, False, False))
+        value = report()
+        value["target_base_ref"] = "develop"
+        self.assertIsNone(build_next_inputs(value, False, False))
+
+    def test_repair_branch_must_be_isolated_cycle_branch(self):
+        value = report()
+        value["decision"] = "blocked"
+        value["steps"] = [{
+            "step": 1, "task": "Repair failed build", "checks_passed": False,
+            "failure_kind": "automated_checks", "check_log": "compile error",
+        }]
+        self.assertIsNone(build_next_inputs(value, False, False, "develop"))
+        self.assertIsNone(build_next_inputs(value, False, False, "studio-ai/cycle-not-numeric"))
+
+    def test_failed_checks_require_repair_checkpoint(self):
+        value = report()
+        value["decision"] = "blocked"
+        value["steps"] = [{
+            "step": 1, "task": "Repair failed build", "checks_passed": False,
+            "failure_kind": "automated_checks", "check_log": "compile error",
+        }]
+        self.assertIsNone(build_next_inputs(value, False, False))
+        result = build_next_inputs(value, False, False, "studio-ai/cycle-12345-1")
+        self.assertIsNotNone(result)
+        self.assertIn("compile error", result["prior_cycle_summary"])
+
+
 if __name__ == "__main__":
     unittest.main()
