@@ -86,6 +86,14 @@ def validate_candidate(path: str, old: str | None, new: str, root: Path) -> None
     _validate_conditionals(new, path)
 
     old_text = old or ""
+    old_was_malformed = False
+    if old is not None:
+        if "\\t" in old:
+            old_was_malformed = True
+        try:
+            _validate_conditionals(old, path)
+        except BuildManifestError:
+            old_was_malformed = True
     old_sources = _source_entries(old_text)
     new_sources = _source_entries(new)
     old_counts: dict[tuple[str, str], int] = {}
@@ -97,6 +105,11 @@ def validate_candidate(path: str, old: str | None, new: str, root: Path) -> None
     removed = []
     for item, count in old_counts.items():
         if new_counts.get(item, 0) < count:
+            variable, relative = item
+            resolved = _resolve_source(variable, relative, root)
+            # A stale manifest reference to a file that does not exist is safe to remove.
+            if resolved is not None and not resolved.is_file():
+                continue
             removed.extend([item] * (count - new_counts.get(item, 0)))
     if removed:
         sample = ", ".join(f"$({var})/{rel}" for var, rel in removed[:5])
@@ -121,7 +134,7 @@ def validate_candidate(path: str, old: str | None, new: str, root: Path) -> None
                     f"{path}: newly added source does not exist: {resolved.relative_to(root)}"
                 )
 
-    if old is not None and old != new:
+    if old is not None and old != new and not old_was_malformed:
         diff = list(difflib.unified_diff(old.splitlines(), new.splitlines(), lineterm=""))
         whitespace_only = 0
         for line in diff:
