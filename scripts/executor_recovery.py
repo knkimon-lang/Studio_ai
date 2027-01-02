@@ -4,6 +4,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TypeVar
 
+try:
+    from .response_parser import ResponseFormatError
+except ImportError:
+    from response_parser import ResponseFormatError
+
 T = TypeVar("T")
 
 
@@ -32,14 +37,7 @@ def apply_with_format_recovery(
     for attempt in range(1, max_attempts + 1):
         try:
             return apply_reply(reply), errors
-        except Exception as exc:
-            # Import lazily so the helper remains lightweight and testable.
-            try:
-                from .response_parser import ResponseFormatError
-            except ImportError:
-                from response_parser import ResponseFormatError
-            if not isinstance(exc, ResponseFormatError):
-                raise
+        except ResponseFormatError as exc:
             errors.append(f"attempt {attempt}: {type(exc).__name__}: {exc}")
             if attempt == max_attempts:
                 raise ExecutorFormatExhausted(errors) from exc
