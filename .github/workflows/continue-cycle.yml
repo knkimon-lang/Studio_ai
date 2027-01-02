@@ -20,7 +20,7 @@ jobs:
       github.event.workflow_run.event == 'workflow_dispatch' &&
       github.event.workflow_run.conclusion != 'cancelled'
     runs-on: ubuntu-latest
-    timeout-minutes: 125
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v7
         with:
@@ -38,10 +38,23 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/previous-cycle
-          gh run download "$PREVIOUS_RUN_ID" --repo "$GITHUB_REPOSITORY" \
-            --name "studio-ai-report-$PREVIOUS_RUN_ID" --dir /tmp/previous-cycle
-          test -s /tmp/previous-cycle/studio_ai_report.json
-          test -f /tmp/previous-cycle/studio_ai_changes.patch
+          downloaded=false
+          for attempt in 1 2 3 4 5 6; do
+            rm -f /tmp/previous-cycle/studio_ai_report.json /tmp/previous-cycle/studio_ai_changes.patch
+            if gh run download "$PREVIOUS_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+              --name "studio-ai-report-$PREVIOUS_RUN_ID" --dir /tmp/previous-cycle \
+              && test -s /tmp/previous-cycle/studio_ai_report.json \
+              && test -f /tmp/previous-cycle/studio_ai_changes.patch; then
+              downloaded=true
+              break
+            fi
+            echo "Report artifact is not ready; retry $attempt/6."
+            sleep "$((attempt * 10))"
+          done
+          if [[ "$downloaded" != true ]]; then
+            echo "::error::Previous cycle report artifact could not be retrieved after retries."
+            exit 1
+          fi
 
       - name: Dispatch next cycle only when safe progress exists
         env:
