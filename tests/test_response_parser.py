@@ -32,10 +32,11 @@ class ParserTests(unittest.TestCase):
         with self.assertRaises(ResponseFormatError):
             parse_file_blocks(reply)
 
-    def test_duplicate_left_for_boundary_validator(self):
+    def test_duplicate_file_blocks_are_format_errors(self):
         reply = ("### FILE: a\n" + F + "text\n1\n" + F
                  + "\n### FILE: a\n" + F + "text\n2\n" + F)
-        self.assertEqual([p for p, _ in parse_file_blocks(reply)], ["a", "a"])
+        with self.assertRaisesRegex(ResponseFormatError, "duplicate FILE block path"):
+            parse_file_blocks(reply)
 
 
 if __name__ == "__main__":
