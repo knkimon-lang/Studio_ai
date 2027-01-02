@@ -1,6 +1,6 @@
 """Bounded continuation dispatcher for completed Studio_ai autonomous cycles."""
 from __future__ import annotations
-import json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
+import json, os, random, re, sys, time, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 from typing import Any
 API="https://api.github.com"
@@ -10,12 +10,28 @@ CYCLE_BRANCH=re.compile(r"^studio-ai/cycle-[0-9]+-[0-9]+$")
 def api_request(token:str,method:str,path:str,payload:dict|None=None):
     body=None if payload is None else json.dumps(payload).encode()
     req=urllib.request.Request(API+path,data=body,method=method,headers={"Accept":"application/vnd.github+json","Authorization":f"Bearer {token}","X-GitHub-Api-Version":"2022-11-28",**({"Content-Type":"application/json"} if body is not None else {})})
-    try:
-        with urllib.request.urlopen(req,timeout=30) as response:
-            raw=response.read(100000); return response.status,json.loads(raw) if raw else None
-    except urllib.error.HTTPError as exc:
-        if exc.code==404:return 404,None
-        raise RuntimeError(f"GitHub API HTTP {exc.code}: {exc.read(2000).decode('utf-8','replace')}") from exc
+    for attempt in range(6):
+        try:
+            with urllib.request.urlopen(req,timeout=45) as response:
+                raw=response.read(100000)
+                return response.status,json.loads(raw) if raw else None
+        except urllib.error.HTTPError as exc:
+            if exc.code==404:
+                return 404,None
+            detail=exc.read(2000).decode("utf-8","replace")
+            if exc.code not in {408,429,500,502,503,504} or attempt==5:
+                raise RuntimeError(f"GitHub API HTTP {exc.code}: {detail}") from exc
+            retry=exc.headers.get("Retry-After","")
+            delay=min(60,int(retry)) if retry.isdigit() else min(60,2**attempt+random.random())
+            print(f"GitHub API transient HTTP {exc.code}; retry {attempt+1}/5 in {delay:.1f}s.")
+            time.sleep(delay)
+        except (urllib.error.URLError,TimeoutError) as exc:
+            if attempt==5:
+                raise RuntimeError(f"GitHub API connection failed after retries: {exc}") from exc
+            delay=min(60,2**attempt+random.random())
+            print(f"GitHub API connection interruption; retry {attempt+1}/5 in {delay:.1f}s.")
+            time.sleep(delay)
+    raise RuntimeError("GitHub API retry budget exhausted.")
 def build_next_inputs(report:dict[str,Any],patch_nonempty:bool,cycle_merged:bool,repair_ref:str|None=None)->dict[str,str]|None:
     decision=report.get("decision")
     failed_checks=any(
@@ -70,28 +86,42 @@ def build_next_inputs(report:dict[str,Any],patch_nonempty:bool,cycle_merged:bool
     next_ref=repair_ref if repair_mode else (base if patch_nonempty and cycle_merged else current)
     return {"project_goal":goal,"target_repository":repo,"target_ref":next_ref,"target_base_ref":base,"project_profile":profile,"base_url":str(report.get("base_url","https://integrate.api.nvidia.com/v1")),"model":str(report.get("model","auto")),"targets":",".join(str(p) for p in targets),"check_profile":str(report.get("check_profile","n64-full")),"max_steps":str(report.get("max_steps",10)),"max_fix_rounds":str(report.get("max_fix_rounds",5)),"cycle_index":str(cycle+1),"max_cycles":str(maximum),"prior_cycle_summary":summary}
 
-def wait_for_cycle_merge(token:str,run_id:int,attempt:int,timeout_seconds:int=7200)->bool:
+def wait_for_cycle_merge(token:str,run_id:int,attempt:int,timeout_seconds:int=5*60*60)->bool:
+    """Wait for a published cycle PR, tolerating delayed creation and transient API failures."""
     branch=f"studio-ai/cycle-{run_id}-{attempt}"
-    query=urllib.parse.urlencode({"state":"all","head":f"knkimon-lang:{branch}","base":"n64-local-netplay","per_page":10})
+    query=urllib.parse.urlencode({"state":"all","head":f"knkimon-lang:{branch}","base":"n64-local-netplay","per_page":30})
     deadline=time.monotonic()+timeout_seconds
-    first_pr_deadline=time.monotonic()+180
+    first_pr_deadline=time.monotonic()+15*60
     saw_pr=False
     while time.monotonic()<deadline:
         status,pulls=api_request(token,"GET",f"/repos/{EXPECTED_TARGET}/pulls?{query}")
         if status==200 and isinstance(pulls,list):
             for pr in pulls:
+                if pr.get("head",{}).get("ref")!=branch:
+                    continue
                 saw_pr=True
-                if pr.get("merged_at"):return True
-                if pr.get("state")=="closed":return False
+                if pr.get("merged_at"):
+                    print(f"Verified cycle PR #{pr.get('number')} merged.")
+                    return True
+                if pr.get("state")=="closed":
+                    print(f"Cycle PR #{pr.get('number')} was closed without merge; continuation is blocked.")
+                    return False
         if not saw_pr and time.monotonic()>=first_pr_deadline:
-            print("No PR was created for the verified branch; stopping instead of waiting for a merge.")
+            print("No PR appeared within the 15-minute publication recovery window; preserving the branch and stopping safely.")
             return False
-        time.sleep(20)
+        time.sleep(30)
+    print("Cycle PR merge wait reached its five-hour budget; the branch and PR remain available for recovery.")
     return False
 def main()->int:
     report=json.loads(Path(os.environ["PREVIOUS_REPORT"]).read_text(encoding="utf-8"))
+    if not isinstance(report,dict):
+        raise ValueError("Previous cycle report must be a JSON object.")
     run_id=int(os.environ["PREVIOUS_RUN_ID"]);attempt=int(os.environ.get("PREVIOUS_RUN_ATTEMPT","1"))
+    if run_id<=0 or attempt<=0:
+        raise ValueError("Previous workflow run identifiers must be positive.")
     token=os.environ["GITHUB_TOKEN"];repository=os.environ["GITHUB_REPOSITORY"]
+    if repository!="knkimon-lang/Studio_ai":
+        raise ValueError("Continuation controller is locked to knkimon-lang/Studio_ai.")
     patch=Path(os.environ["PREVIOUS_PATCH"]);nonempty=patch.is_file() and patch.stat().st_size>0
     merged=False
     decision=report.get("decision")
