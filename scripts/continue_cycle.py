@@ -70,12 +70,18 @@ def wait_for_cycle_merge(token:str,run_id:int,attempt:int,timeout_seconds:int=72
     branch=f"studio-ai/cycle-{run_id}-{attempt}"
     query=urllib.parse.urlencode({"state":"all","head":f"knkimon-lang:{branch}","base":"n64-local-netplay","per_page":10})
     deadline=time.monotonic()+timeout_seconds
+    first_pr_deadline=time.monotonic()+180
+    saw_pr=False
     while time.monotonic()<deadline:
         status,pulls=api_request(token,"GET",f"/repos/{EXPECTED_TARGET}/pulls?{query}")
         if status==200 and isinstance(pulls,list):
             for pr in pulls:
+                saw_pr=True
                 if pr.get("merged_at"):return True
                 if pr.get("state")=="closed":return False
+        if not saw_pr and time.monotonic()>=first_pr_deadline:
+            print("No PR was created for the verified branch; stopping instead of waiting for a merge.")
+            return False
         time.sleep(20)
     return False
 def main()->int:
@@ -84,8 +90,15 @@ def main()->int:
     token=os.environ["GITHUB_TOKEN"];repository=os.environ["GITHUB_REPOSITORY"]
     patch=Path(os.environ["PREVIOUS_PATCH"]);nonempty=patch.is_file() and patch.stat().st_size>0
     merged=False
+    decision=report.get("decision")
     failed_checks=any(isinstance(item,dict) and item.get("checks_passed") is False for item in report.get("steps",[]))
-    repair_mode=(report.get("decision")=="blocked" and failed_checks) or (report.get("decision")=="error" and nonempty)
+    if decision=="complete":
+        print("Project completion was verified; no further cycle is required.")
+        return 0
+    if decision=="blocked" and not failed_checks:
+        print("Continuation stopped: the reviewer/planner reported a non-test blocker.")
+        return 0
+    repair_mode=(decision=="blocked" and failed_checks) or (decision=="error" and nonempty)
     repair_ref=f"studio-ai/cycle-{run_id}-{attempt}" if repair_mode else None
     if repair_mode:
         branch_status,_=api_request(token,"GET",f"/repos/{EXPECTED_TARGET}/branches/{urllib.parse.quote(repair_ref or '',safe='')}")
@@ -93,6 +106,9 @@ def main()->int:
             print("Repair continuation stopped: the isolated checkpoint branch was not published.")
             return 0
     if nonempty and not repair_mode:
+        if decision!="limit_reached":
+            print("Continuation stopped: no verified cycle boundary requires another run.")
+            return 0
         merged=wait_for_cycle_merge(token,run_id,attempt)
         if not merged:
             print("Continuation stopped: the verified cycle PR did not merge within the wait window.");return 0
