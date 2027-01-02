@@ -54,7 +54,7 @@ def build_next_inputs(report:dict[str,Any],patch_nonempty:bool,cycle_merged:bool
     goal=str(report.get("goal",""))
     if repair_mode:
         goal += (
-            "\\n\\nMANDATORY REPAIR CYCLE: Resume from the existing unmerged branch "
+            "\n\nMANDATORY REPAIR CYCLE: Resume from the existing unmerged branch "
             + str(repair_ref)
             + ". The previous cycle was blocked by failed automated checks. First inspect "
             "the failed check log in prior_cycle_summary, repair the root cause with minimal "
