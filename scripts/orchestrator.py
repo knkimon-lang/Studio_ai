@@ -577,11 +577,6 @@ def main() -> int:
                     write_report(report)
                     return 1
                 except BuildManifestError as guard_error:
-                        report["executor_recovery_diagnostics"]["preapply_rejection"] = str(guard_error)
-                        check_ok = False
-                        check_log = "PRE-APPLY BUILD-MANIFEST REJECTION: " + str(guard_error)
-                        continue
-                except BuildManifestError as guard_error:
                     report["executor_diagnostics"]["preapply_rejection"] = str(guard_error)
                     check_ok = False
                     check_log = "PRE-APPLY BUILD-MANIFEST REJECTION: " + str(guard_error)
