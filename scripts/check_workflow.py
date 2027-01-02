@@ -101,4 +101,9 @@ require("step_before = read_targets()" in ORCHESTRATOR and "step_after = read_ta
 require("Earlier cycle diffs do not count as progress" in ORCHESTRATOR, "cumulative earlier changes must not satisfy a later task")
 require("test_semantic_delta_is_measured_per_step" in Path("tests/test_review_contract.py").read_text(encoding="utf-8"), "per-step semantic progress must have regression coverage")
 
+RUN_CHECKS = ORCHESTRATOR[ORCHESTRATOR.index("def run_checks()"):ORCHESTRATOR.index("def git_diff()")]
+require("clean_before = subprocess.run(" in RUN_CHECKS and "clean_after = subprocess.run(" in RUN_CHECKS, "native test suites must be cleaned before and after each run")
+require(RUN_CHECKS.index("clean_before = subprocess.run(") < RUN_CHECKS.index('["make", "-C", suite, "test"]') < RUN_CHECKS.index("clean_after = subprocess.run("), "native tests must execute between verified clean operations")
+require('report["current_stage"] = "automated_checks"' in ORCHESTRATOR, "test failures and timeouts must be attributed to the automated-check stage")
+
 print("Workflow safety invariants: PASS")
