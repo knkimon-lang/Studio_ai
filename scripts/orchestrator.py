@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -327,6 +328,9 @@ def run_checks() -> tuple[bool, str]:
             return False, "N64 Android project file libretro/jni/Android.mk was not found."
         obj_dir = Path("/tmp/studio-ai-ndk-obj")
         libs_dir = Path("/tmp/studio-ai-ndk-libs")
+        # Never let a previous repair attempt's objects or .so satisfy this build.
+        shutil.rmtree(obj_dir, ignore_errors=True)
+        shutil.rmtree(libs_dir, ignore_errors=True)
         proc = subprocess.run(
             [
                 str(ndk_build), "-C", str(ROOT / "libretro/jni"),
@@ -341,6 +345,12 @@ def run_checks() -> tuple[bool, str]:
             return False, ("\n".join(logs) + f"\nExpected ARM64 output missing: {output}")[-30000:]
         if proc.returncode != 0:
             return False, "\n".join(logs)[-30000:]
+        elf_header = output.read_bytes()[:20]
+        if len(elf_header) < 20 or elf_header[:4] != b"\\x7fELF":
+            return False, ("\n".join(logs) + "\nNDK output is not a valid ELF shared library.")[-30000:]
+        machine = int.from_bytes(elf_header[18:20], "little")
+        if machine != 183:
+            return False, ("\n".join(logs) + f"\nExpected ELF AArch64 machine=183, got {machine}.")[-30000:]
         return True, "\n".join(logs)[-30000:]
 
     if CHECK_PROFILE == "python":
