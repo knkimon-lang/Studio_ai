@@ -209,16 +209,27 @@ jobs:
           CURRENT_RUN_ID: ${{ github.run_id }}
         run: |
           set -euo pipefail
-          oldest="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow agent-loop.yml \
-            --status in_progress --limit 100 --json databaseId --jq '[.[].databaseId] | min')"
-          if [[ -z "$oldest" || "$oldest" == "null" || "$oldest" == "$CURRENT_RUN_ID" ]]; then
-            echo "admitted=true" >> "$GITHUB_OUTPUT"
-            echo "This is the oldest active cycle; execution admitted." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "admitted=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Cycle deferred because older active run $oldest owns the execution slot."
-            echo "This run was safely deferred; an older active cycle owns the execution slot." >> "$GITHUB_STEP_SUMMARY"
-          fi
+          # Keep this run alive as a FIFO waiter instead of silently marking it
+          # successful and losing the requested cycle when another run is older.
+          deadline=$((SECONDS + 14400))
+          while (( SECONDS < deadline )); do
+            oldest="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow agent-loop.yml \
+              --status in_progress --limit 100 --json databaseId --jq '[.[].databaseId] | min')"
+            if [[ -n "$oldest" && "$oldest" != "null" && "$oldest" == "$CURRENT_RUN_ID" ]]; then
+              echo "admitted=true" >> "$GITHUB_OUTPUT"
+              echo "This is the oldest active cycle; execution admitted." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if [[ -z "$oldest" || "$oldest" == "null" ]]; then
+              echo "::warning::GitHub returned no active cycle IDs; retrying admission lookup."
+            else
+              echo "Waiting for older active cycle $oldest to finish; this run remains queued."
+            fi
+            sleep 30
+          done
+          echo "admitted=false" >> "$GITHUB_OUTPUT"
+          echo "::error::FIFO admission wait exceeded four hours; no model execution or target publication occurred."
+          exit 1
 
       - name: Set up Python
         uses: actions/setup-python@v7
