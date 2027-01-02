@@ -30,7 +30,7 @@ require("PREFERRED_NVIDIA_MODELS" in Path("scripts/orchestrator.py").read_text(e
 require("GLideN64/src/Graphics/ObjectHandle.h" in WORKFLOW and "GLideN64/src/Graphics/ObjectHandle.cpp" in WORKFLOW, "C++ repair context must include the authoritative ObjectHandle declaration and implementation")
 require("Open verified-cycle PR and enable conditional auto-merge" in WORKFLOW, "verified completion must be published through a gated PR")
 require('elif [[ "$report_decision" == "limit_reached" ]]' in WORKFLOW, "a verified cycle boundary may merge only after its checks pass")
-require('gh pr merge "$RESULT_BRANCH" --repo "$TARGET_REPOSITORY" --auto --squash --delete-branch' in WORKFLOW, "completion merge must wait for repository-required checks")
+require('gh pr merge "$pr_number" --repo "$TARGET_REPOSITORY" --auto --squash --delete-branch' in WORKFLOW, "completion merge must wait for repository-required checks")
 
 
 CONTINUATION = Path(".github/workflows/continue-cycle.yml").read_text(encoding="utf-8")
