@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from difflib import SequenceMatcher
+from difflib import SequenceMatcher, unified_diff
 
 
 def has_semantic_change(diff: str) -> bool:
@@ -17,6 +17,33 @@ def has_semantic_change(diff: str) -> bool:
         elif line.startswith("+"):
             added.extend(re.findall(r"\S+", line[1:]))
     return removed != added
+
+
+def has_semantic_file_delta(
+    before: dict[str, str],
+    after: dict[str, str],
+    before_exists: dict[str, bool] | None = None,
+    after_exists: dict[str, bool] | None = None,
+) -> bool:
+    """Require a semantic change caused by this step, not an earlier cumulative diff."""
+    before_exists = before_exists or {}
+    after_exists = after_exists or {}
+    for path in sorted(set(before) | set(after) | set(before_exists) | set(after_exists)):
+        old = before.get(path, "")
+        new = after.get(path, "")
+        if before_exists.get(path, old != "") != after_exists.get(path, new != ""):
+            return True
+        if old == new:
+            continue
+        diff = "".join(unified_diff(
+            old.splitlines(keepends=True),
+            new.splitlines(keepends=True),
+            fromfile=f"a/{path}",
+            tofile=f"b/{path}",
+        ))
+        if has_semantic_change(diff):
+            return True
+    return False
 
 
 def is_duplicate_task(candidate: str, previous_tasks: list[str]) -> bool:
