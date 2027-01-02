@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from review_contract import has_semantic_change, is_duplicate_task, usable_review
+from review_contract import has_semantic_change, is_duplicate_task, usable_review, valid_planner_plan
 
 
 class ReviewContractTests(unittest.TestCase):
@@ -45,9 +45,36 @@ class ReviewContractTests(unittest.TestCase):
             "decision": "continue", "next_instruction": "Add regression coverage for stale generations"
         }))
 
-    def test_blocked_requires_explanation(self):
+    def _review_base(self):
+        return {
+            "score": 40, "goal_met": False, "decision": "blocked",
+            "completion_signal": "", "review": "Missing external device",
+            "evidence": [], "unmet_requirements": ["Physical device validation unavailable"],
+            "acceptance_checks": [],
+        }
+
+    def test_blocked_requires_complete_typed_contract(self):
+        review = self._review_base()
+        self.assertTrue(usable_review(review))
         self.assertFalse(usable_review({"decision": "blocked", "review": " "}))
-        self.assertTrue(usable_review({"decision": "blocked", "review": "Missing external device"}))
+        review["score"] = True
+        self.assertFalse(usable_review(review))
+
+    def test_continue_requires_complete_typed_contract(self):
+        review = self._review_base()
+        review.update(decision="continue", next_instruction="Add tests for stale session generations")
+        self.assertTrue(usable_review(review))
+        review["acceptance_checks"] = "passed"
+        self.assertFalse(usable_review(review))
+
+    def test_planner_contract_rejects_unknown_decisions_and_short_tasks(self):
+        self.assertFalse(valid_planner_plan({"decision": "maybe", "next_instruction": "do it"}))
+        self.assertFalse(valid_planner_plan({"decision": "continue", "next_instruction": "fix"}))
+        self.assertTrue(valid_planner_plan({
+            "decision": "continue",
+            "next_instruction": "Add regression tests for stale session generations",
+        }))
+        self.assertTrue(valid_planner_plan({"decision": "blocked", "review": "Missing required external validation"}))
 
     def test_completion_requires_all_evidence_gates(self):
         review = {
