@@ -48,6 +48,7 @@ jobs:
             --field check_profile=n64-full \
             --field base_url=https://integrate.api.nvidia.com/v1 \
             --field model=auto \
+            --field reviewer_model=auto \
             --field max_steps=10 \
             --field max_fix_rounds=5 \
             --field cycle_index=1 \

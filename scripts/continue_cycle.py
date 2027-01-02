@@ -84,7 +84,7 @@ def build_next_inputs(report:dict[str,Any],patch_nonempty:bool,cycle_merged:bool
             "while any required check fails."
         )
     next_ref=repair_ref if repair_mode else (base if patch_nonempty and cycle_merged else current)
-    return {"project_goal":goal,"target_repository":repo,"target_ref":next_ref,"target_base_ref":base,"project_profile":profile,"base_url":str(report.get("base_url","https://integrate.api.nvidia.com/v1")),"model":str(report.get("model","auto")),"targets":",".join(str(p) for p in targets),"check_profile":str(report.get("check_profile","n64-full")),"max_steps":str(report.get("max_steps",10)),"max_fix_rounds":str(report.get("max_fix_rounds",5)),"cycle_index":str(cycle+1),"max_cycles":str(maximum),"prior_cycle_summary":summary}
+    return {"project_goal":goal,"target_repository":repo,"target_ref":next_ref,"target_base_ref":base,"project_profile":profile,"base_url":str(report.get("base_url","https://integrate.api.nvidia.com/v1")),"model":str(report.get("model","auto")),"reviewer_model":str(report.get("reviewer_model","auto")),"targets":",".join(str(p) for p in targets),"check_profile":str(report.get("check_profile","n64-full")),"max_steps":str(report.get("max_steps",10)),"max_fix_rounds":str(report.get("max_fix_rounds",5)),"cycle_index":str(cycle+1),"max_cycles":str(maximum),"prior_cycle_summary":summary}
 
 def wait_for_cycle_merge(token:str,run_id:int,attempt:int,timeout_seconds:int=5*60*60)->bool:
     """Wait for a published cycle PR, tolerating delayed creation and transient API failures."""
