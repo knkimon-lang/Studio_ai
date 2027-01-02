@@ -80,4 +80,8 @@ require("ExecutorFormatExhausted" in ORCHESTRATOR and 'failure_kind="executor_co
 require("except ResponseFormatError as exc" in EXECUTOR_RECOVERY, "only parser failures may trigger executor format retries")
 require("test_executor_recovery.py" in " ".join(p.name for p in Path("tests").glob("test_*.py")), "executor format recovery fault-injection tests must be present")
 
+PARSER = Path("scripts/response_parser.py").read_text(encoding="utf-8")
+require("duplicate FILE block path(s)" in PARSER, "duplicate executor file blocks must enter bounded format recovery")
+require("test_duplicate_file_blocks_are_format_errors" in Path("tests/test_response_parser.py").read_text(encoding="utf-8"), "duplicate block recovery must have a regression test")
+
 print("Workflow safety invariants: PASS")
