@@ -105,6 +105,14 @@ def safe_path(raw: str) -> str:
 TARGETS = list(dict.fromkeys(safe_path(p) for p in RAW_TARGETS.split(",") if p.strip()))
 if not TARGETS or len(TARGETS) > 64:
     raise ValueError("TARGETS must contain 1..64 explicit paths")
+if env("PROJECT_PROFILE", "generic").lower() == "n64-netplay":
+    expected_targets_sha256 = "89884829d59dc0b8f430f39da70ad9c8cd01e3dc86d2f53d7f5911f23657e6ef"
+    actual_targets_sha256 = hashlib.sha256(RAW_TARGETS.encode("utf-8")).hexdigest()
+    if actual_targets_sha256 != expected_targets_sha256:
+        raise ValueError(
+            "N64 target list differs from the reviewed fixed allowlist; "
+            "change the allowlist through a reviewed Studio_ai update, not workflow inputs."
+        )
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, new_url):
