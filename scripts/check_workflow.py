@@ -93,7 +93,7 @@ require("reviewer_independent=reviewer_independent" in ORCHESTRATOR, "reviewer i
 require("reviewer_model_request=NVIDIA_REVIEWER_MODEL" in ORCHESTRATOR, "reviewer model request must be recorded for continuation")
 require("reviewer_model:" in WORKFLOW and "NVIDIA_REVIEWER_MODEL: ${{ inputs.reviewer_model }}" in WORKFLOW, "workflow must pass reviewer model selection")
 require("--field reviewer_model=auto" in Path(".github/workflows/bootstrap-cycle.yml").read_text(encoding="utf-8"), "bootstrap must initialize independent reviewer selection")
-require('"reviewer_model":str(report.get("reviewer_model","auto"))' in CONTROLLER, "continuation must preserve reviewer model selection")
+require('"reviewer_model":str(report.get("reviewer_model_request","auto"))' in CONTROLLER, "continuation must preserve reviewer model request rather than transient selection")
 require("test_model_roles.py" in " ".join(p.name for p in Path("tests").glob("test_*.py")), "model role separation must have unit tests")
 
 require("has_semantic_file_delta(" in ORCHESTRATOR, "semantic progress must be compared to the current task's starting snapshot")
