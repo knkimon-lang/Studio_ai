@@ -65,6 +65,19 @@ class BuildManifestGuardTests(unittest.TestCase):
         new = "SOURCES_CXX += $(VIDEODIR_GLIDEN64)/src/Graphics/Existing.cpp\n"
         validate_candidate("Makefile.common", old, new, self.root)
 
+    def test_rejects_manifest_edit_for_unrelated_baseline_task(self):
+        from build_manifest_guard import validate_task_scope
+        with self.assertRaisesRegex(BuildManifestError, "does not explicitly authorize"):
+            validate_task_scope("Makefile.common", "Run the existing netplay and viewport tests")
+
+    def test_allows_manifest_edit_for_explicit_build_task(self):
+        from build_manifest_guard import validate_task_scope
+        validate_task_scope("Makefile.common", "Fix the Makefile.common source list for Android ARM64")
+
+    def test_scope_guard_ignores_non_manifest_files(self):
+        from build_manifest_guard import validate_task_scope
+        validate_task_scope("netplay/netplay_session.c", "Implement session disconnect handling")
+
 
 if __name__ == "__main__":
     unittest.main()
