@@ -33,7 +33,7 @@ def _validate_conditionals(text: str, path: str) -> None:
                 raise BuildManifestError(f"{path}:{number}: else without matching conditional")
             if stack[-1]:
                 raise BuildManifestError(f"{path}:{number}: duplicate else in one conditional")
-            is_else_if = bool(re.match(r"^(?:ifeq|ifneq|ifdef|ifndef)\\b", tail))
+            is_else_if = bool(re.match(r"^(?:ifeq|ifneq|ifdef|ifndef)\b", tail))
             if tail and not (tail.startswith("#") or is_else_if):
                 raise BuildManifestError(f"{path}:{number}: invalid text after else: {tail[:80]}")
             if not is_else_if:
