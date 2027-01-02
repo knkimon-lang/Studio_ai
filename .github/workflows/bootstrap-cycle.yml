@@ -1,4 +1,5 @@
 name: Bootstrap autonomous N64 project cycle
+# Explicit bootstrap trigger marker: 2027-01-02 fresh autonomous cycle request.
 
 on:
   push:
