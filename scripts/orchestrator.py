@@ -662,47 +662,65 @@ def main() -> int:
                         "a concrete blocker. Never claim completion in this recovery response."
                     ),
                 }
-                try:
-                    recovery = parse_json_reply(call_nvidia([
-                        {"role": "system", "content": PLANNER_SYSTEM},
-                        {"role": "user", "content": json.dumps(recovery_payload, ensure_ascii=False)},
-                    ], "planner"))
-                    recovered_task = str(recovery.get("next_instruction", "")).strip()
-                    if (recovery.get("decision") != "continue" or not recovered_task
-                            or is_duplicate_task(recovered_task, completed_tasks)):
-                        report.update(
-                            decision="blocked",
-                            final_review=(
-                                "Reviewer contract failed twice and planner recovery did not produce "
-                                "a distinct valid next task. No unreviewed result can be published."
-                            ),
-                            reviewer_recovery_errors=reviewer_recovery_errors,
-                            completion_signal="",
+                recovery = None
+                recovery_errors = []
+                recovery_messages = [
+                    {"role": "system", "content": PLANNER_SYSTEM},
+                    {"role": "user", "content": json.dumps(recovery_payload, ensure_ascii=False)},
+                ]
+                for recovery_attempt in range(2):
+                    try:
+                        raw_recovery = call_nvidia(recovery_messages, "planner")
+                        candidate = parse_json_reply(raw_recovery)
+                        candidate_task = str(candidate.get("next_instruction", "")).strip()
+                        if (candidate.get("decision") == "continue" and candidate_task
+                                and not is_duplicate_task(candidate_task, completed_tasks)):
+                            recovery = candidate
+                            break
+                        recovery_errors.append(
+                            f"attempt {recovery_attempt + 1}: planner response was not a distinct continue task"
                         )
-                        return 1
-                    review = {
-                        "score": 0, "goal_met": False, "decision": "continue",
-                        "completion_signal": "",
-                        "review": "Reviewer output contract recovered through planner fallback.",
-                        "evidence": [],
-                        "unmet_requirements": ["Project acceptance criteria remain unproven."],
-                        "acceptance_checks": [],
-                        "next_instruction": recovered_task,
-                    }
-                    report["planner_recovery_diagnostics"] = response_diagnostics(
-                        json.dumps(recovery, ensure_ascii=False)
-                    )
-                except Exception as recovery_error:
+                    except (RuntimeError, ValueError, json.JSONDecodeError) as recovery_error:
+                        recovery_errors.append(
+                            f"attempt {recovery_attempt + 1}: {type(recovery_error).__name__}: {recovery_error}"
+                        )
+                        raw_recovery = ""
+                    recovery_messages.extend([
+                        {"role": "assistant", "content": raw_recovery[:MAX_REPLY_BYTES]},
+                        {"role": "user", "content": (
+                            "PLANNER RECOVERY CONTRACT FAILED. Return exactly one JSON object with "
+                            "decision='continue' and a concrete, non-empty next_instruction that is "
+                            "different from every attempted task. Do not use markdown fences or prose. "
+                            "Do not claim completion. If no safe task exists, return decision='blocked' "
+                            "with a specific blocker and review explanation."
+                        )},
+                    ])
+                if recovery is None:
                     report.update(
                         decision="blocked",
                         final_review=(
-                            "Reviewer contract failed twice and bounded planner recovery failed: "
-                            f"{type(recovery_error).__name__}: {recovery_error}"
+                            "Reviewer contract failed after three attempts and planner recovery "
+                            "failed after two validated attempts. No unreviewed result can be published."
                         ),
                         reviewer_recovery_errors=reviewer_recovery_errors,
+                        planner_recovery_errors=recovery_errors,
                         completion_signal="",
                     )
                     return 1
+                recovered_task = str(recovery["next_instruction"]).strip()
+                review = {
+                    "score": 0, "goal_met": False, "decision": "continue",
+                    "completion_signal": "",
+                    "review": "Reviewer output contract recovered through validated planner fallback.",
+                    "evidence": [],
+                    "unmet_requirements": ["Project acceptance criteria remain unproven."],
+                    "acceptance_checks": [],
+                    "next_instruction": recovered_task,
+                }
+                report["planner_recovery_diagnostics"] = response_diagnostics(
+                    json.dumps(recovery, ensure_ascii=False)
+                )
+                report["planner_recovery_errors"] = recovery_errors
             try:
                 score = int(review.get("score", 0))
             except (TypeError, ValueError):
