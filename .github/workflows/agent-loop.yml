@@ -41,6 +41,11 @@ on:
         required: true
         default: "auto"
         type: string
+      reviewer_model:
+        description: "auto selects a different NVIDIA model for independent code review; or enter a distinct exact model ID"
+        required: true
+        default: "auto"
+        type: string
       targets:
         description: "Verified N64 source, protocol, viewport and test files allowed for editing"
         required: true
@@ -239,6 +244,7 @@ jobs:
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
           NVIDIA_BASE_URL: ${{ inputs.base_url }}
           NVIDIA_MODEL: ${{ inputs.model }}
+          NVIDIA_REVIEWER_MODEL: ${{ inputs.reviewer_model }}
           PROJECT_GOAL: ${{ inputs.project_goal }}
           PROJECT_PROFILE: ${{ inputs.project_profile }}
           STUDIO_AI_HOME: ${{ github.workspace }}/studio-ai
