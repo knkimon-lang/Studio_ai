@@ -74,8 +74,8 @@ def _resolve_source(variable: str, relative: str, root: Path) -> Path | None:
     return root / base / relative if base is not None else None
 
 MANIFEST_TASK_RE = re.compile(
-    r"(?i)\\b(?:makefile(?:\\.common)?|android\\.mk|build manifest|source list|"
-    r"translation unit|build system|linker configuration|compiler flags)\\b"
+    r"(?i)\b(?:makefile(?:\.common)?|android\.mk|build manifest|source list|"
+    r"translation unit|build system|linker configuration|compiler flags)\b"
 )
 
 
