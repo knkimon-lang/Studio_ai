@@ -13,7 +13,7 @@ class BuildManifestError(ValueError):
     """A proposed build-manifest replacement is structurally unsafe."""
 
 
-def _source_entries(text: str) -> list[str]:
+def _source_entries(text: str) -> list[tuple[str, str]]:
     return SOURCE_RE.findall(text)
 
 
@@ -85,6 +85,8 @@ def validate_candidate(path: str, old: str | None, new: str, root: Path) -> None
         )
 
     for item, count in new_counts.items():
+        if count > old_counts.get(item, 0) and count > 1:
+            raise BuildManifestError(f"{path}: duplicate source-list entry: $({item[0]})/{item[1]}")
         if count > old_counts.get(item, 0):
             variable, relative = item
             resolved = _resolve_gliden64_source(variable, relative, root)
