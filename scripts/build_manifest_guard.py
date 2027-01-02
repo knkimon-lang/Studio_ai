@@ -5,7 +5,7 @@ import difflib
 import re
 from pathlib import Path
 
-SOURCE_RE = re.compile(r"\$\(([A-Za-z_][A-Za-z0-9_]*)\)/([A-Za-z0-9_./+-]+\.(?:c|cc|cpp|cxx|S|s|asm))")
+SOURCE_RE = re.compile(r"\$\(([A-Za-z_][A-Za-z0-9_]*)\)/([A-Za-z0-9_./+-]+\.(?:cpp|cxx|cc|c|S|s|asm))")
 DIRECTIVE_RE = re.compile(r"^\s*(ifeq|ifneq|ifdef|ifndef|else|endif)\b(.*)$")
 
 
