@@ -73,4 +73,11 @@ require("type(score) is int" in REVIEW_CONTRACT, "reviewer scores must reject bo
 require("test_transactional_write.py" in " ".join(p.name for p in Path("tests").glob("test_*.py")), "transactional fault-injection tests must be present")
 require("test_json_contract.py" in " ".join(p.name for p in Path("tests").glob("test_*.py")), "strict JSON contract tests must be present")
 
+EXECUTOR_RECOVERY = Path("scripts/executor_recovery.py").read_text(encoding="utf-8")
+require("apply_with_format_recovery(" in ORCHESTRATOR, "executor responses must use bounded format recovery")
+require("max_attempts=3" in ORCHESTRATOR, "executor format recovery must have a finite retry limit")
+require("ExecutorFormatExhausted" in ORCHESTRATOR and 'failure_kind="executor_contract"' in ORCHESTRATOR, "exhausted format recovery must be distinguished from test failure")
+require("except ResponseFormatError as exc" in EXECUTOR_RECOVERY, "only parser failures may trigger executor format retries")
+require("test_executor_recovery.py" in " ".join(p.name for p in Path("tests").glob("test_*.py")), "executor format recovery fault-injection tests must be present")
+
 print("Workflow safety invariants: PASS")
