@@ -94,4 +94,9 @@ require("--field reviewer_model=auto" in Path(".github/workflows/bootstrap-cycle
 require('"reviewer_model":str(report.get("reviewer_model","auto"))' in CONTROLLER, "continuation must preserve reviewer model selection")
 require("test_model_roles.py" in " ".join(p.name for p in Path("tests").glob("test_*.py")), "model role separation must have unit tests")
 
+require("has_semantic_file_delta(" in ORCHESTRATOR, "semantic progress must be compared to the current task's starting snapshot")
+require("step_before = read_targets()" in ORCHESTRATOR and "step_after = read_targets()" in ORCHESTRATOR, "every task must capture before/after source snapshots")
+require("Earlier cycle diffs do not count as progress" in ORCHESTRATOR, "cumulative earlier changes must not satisfy a later task")
+require("test_semantic_delta_is_measured_per_step" in Path("tests/test_review_contract.py").read_text(encoding="utf-8"), "per-step semantic progress must have regression coverage")
+
 print("Workflow safety invariants: PASS")
