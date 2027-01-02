@@ -36,34 +36,83 @@ def is_duplicate_task(candidate: str, previous_tasks: list[str]) -> bool:
     return False
 
 
+def valid_planner_plan(plan: object) -> bool:
+    """Accept only a bounded, explicit planner decision."""
+    if not isinstance(plan, dict):
+        return False
+    decision = plan.get("decision")
+    if decision == "blocked":
+        return isinstance(plan.get("review"), str) and bool(plan["review"].strip())
+    if decision != "continue":
+        return False
+    task = plan.get("next_instruction")
+    return isinstance(task, str) and 12 <= len(task.strip()) <= 1200
+
+
 def valid_review_completion(review: dict, pass_score: int = 95,
                             completion_signal: str = "STUDIO_AI_COMPLETE") -> bool:
-    try:
-        score = int(review.get("score", 0))
-    except (TypeError, ValueError):
-        score = 0
-    checks = review.get("acceptance_checks", [])
+    score = review.get("score")
+    checks = review.get("acceptance_checks")
     return (
-        review.get("decision") == "complete"
-        and review.get("goal_met") is True
+        type(score) is int
         and score >= pass_score
+        and review.get("decision") == "complete"
+        and review.get("goal_met") is True
         and str(review.get("completion_signal", "")).strip() == completion_signal
         and isinstance(review.get("evidence"), list) and bool(review["evidence"])
+        and all(isinstance(item, str) and item.strip() for item in review["evidence"])
         and isinstance(review.get("unmet_requirements"), list) and not review["unmet_requirements"]
         and isinstance(checks, list) and bool(checks)
-        and all(isinstance(item, dict) and item.get("passed") is True for item in checks)
+        and all(
+            isinstance(item, dict)
+            and isinstance(item.get("name"), str) and bool(item["name"].strip())
+            and item.get("passed") is True
+            and isinstance(item.get("evidence"), str) and bool(item["evidence"].strip())
+            for item in checks
+        )
     )
 
 
 def usable_review(review: object, pass_score: int = 95,
                   completion_signal: str = "STUDIO_AI_COMPLETE") -> bool:
+    """Validate the full reviewer response shape before any decision is consumed."""
     if not isinstance(review, dict):
+        return False
+    score = review.get("score")
+    if type(score) is not int or not 0 <= score <= 100:
+        return False
+    if not isinstance(review.get("goal_met"), bool):
+        return False
+    if not isinstance(review.get("review"), str) or not review["review"].strip():
+        return False
+    if not isinstance(review.get("evidence"), list):
+        return False
+    if not all(isinstance(item, str) and item.strip() for item in review["evidence"]):
+        return False
+    if not isinstance(review.get("unmet_requirements"), list):
+        return False
+    if not all(isinstance(item, str) and item.strip() for item in review["unmet_requirements"]):
+        return False
+    checks = review.get("acceptance_checks")
+    if not isinstance(checks, list):
+        return False
+    if not all(
+        isinstance(item, dict)
+        and isinstance(item.get("name"), str) and bool(item["name"].strip())
+        and isinstance(item.get("passed"), bool)
+        and isinstance(item.get("evidence"), str) and bool(item["evidence"].strip())
+        for item in checks
+    ):
         return False
     decision = review.get("decision")
     if decision == "blocked":
-        return bool(str(review.get("review", "")).strip())
+        return True
     if decision == "continue":
-        return bool(str(review.get("next_instruction", "")).strip())
+        task = review.get("next_instruction")
+        return (
+            isinstance(task, str) and 12 <= len(task.strip()) <= 1200
+            and not str(review.get("completion_signal", "")).strip()
+        )
     if decision == "complete":
         return valid_review_completion(review, pass_score, completion_signal)
     return False
