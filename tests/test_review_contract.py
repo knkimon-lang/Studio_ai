@@ -40,10 +40,15 @@ class ReviewContractTests(unittest.TestCase):
         self.assertTrue(has_semantic_change(diff))
 
     def test_continue_requires_next_instruction(self):
-        self.assertFalse(usable_review({"decision": "continue", "review": "Needs work"}))
-        self.assertTrue(usable_review({
-            "decision": "continue", "next_instruction": "Add regression coverage for stale generations"
-        }))
+        incomplete = self._review_base()
+        incomplete.update(decision="continue")
+        self.assertFalse(usable_review(incomplete))
+        complete = self._review_base()
+        complete.update(
+            decision="continue",
+            next_instruction="Add regression coverage for stale generations",
+        )
+        self.assertTrue(usable_review(complete))
 
     def _review_base(self):
         return {
@@ -78,7 +83,7 @@ class ReviewContractTests(unittest.TestCase):
 
     def test_completion_requires_all_evidence_gates(self):
         review = {
-            "decision": "complete", "goal_met": True, "score": 98,
+            "decision": "complete", "goal_met": True, "score": 98, "review": "All project acceptance gates are proven.",
             "completion_signal": "STUDIO_AI_COMPLETE", "evidence": ["native tests passed"],
             "unmet_requirements": [],
             "acceptance_checks": [{"name": "tests", "passed": True, "evidence": "CI"}],
