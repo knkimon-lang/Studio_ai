@@ -28,3 +28,10 @@ Do not claim the project is complete during initial planning.
 ## Cross-cycle continuity
 
 When `prior_cycle_summary` is supplied, treat it as the durable record of tasks already completed and tested in earlier workflow runs. Do not select an equivalent task again. First reconcile the summary with the current source and test state; only revisit an earlier task if current evidence demonstrates a regression, an incomplete acceptance criterion, or a new dependency. Choose the next unmet acceptance criterion, not another cosmetic improvement. If all criteria are proven, return the strict completion decision rather than inventing additional work.
+
+
+
+## Mandatory task-quality gate
+- Do not select a task whose only output is running existing tests, collecting a baseline, reformatting, whitespace cleanup, or restating documentation. The workflow already runs the configured test suites after every executor attempt.
+- Select a source-backed implementation or regression-test gap with a concrete expected code/test change. If investigation is needed, make it a bounded investigation that ends in an actionable verified change, not a status-only step.
+- The next_instruction must be distinct from the current and prior-cycle tasks. Revisit an earlier task only with explicit source/test evidence of regression or unfinished acceptance criteria.
