@@ -57,6 +57,22 @@ class ContinuationTests(unittest.TestCase):
         value["decision"] = "blocked"
         self.assertIsNone(build_next_inputs(value, True, False))
 
+    def test_semantic_no_progress_does_not_start_repair_cycle(self):
+        value = report()
+        value["decision"] = "blocked"
+        value["completed_steps"] = 0
+        value["steps"] = [{
+            "step": 1,
+            "task": "Run baseline tests",
+            "checks_passed": False,
+            "failure_kind": "semantic_progress",
+            "check_log": "SEMANTIC_CHANGE_REQUIRED: formatting-only diff",
+            "changed": ["netplay/tests/Makefile"],
+        }]
+        self.assertIsNone(build_next_inputs(
+            value, True, False, "studio-ai/cycle-12345-1"
+        ))
+
     def test_complete_does_not_chain(self):
         value = report()
         value["decision"] = "complete"
