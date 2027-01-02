@@ -18,7 +18,8 @@ def api_request(token:str,method:str,path:str,payload:dict|None=None):
         raise RuntimeError(f"GitHub API HTTP {exc.code}: {exc.read(2000).decode('utf-8','replace')}") from exc
 def build_next_inputs(report:dict[str,Any],patch_nonempty:bool,cycle_merged:bool,repair_ref:str|None=None)->dict[str,str]|None:
     decision=report.get("decision")
-    repair_mode=decision in {"blocked","error"} and repair_ref is not None
+    failed_checks=any(isinstance(item,dict) and item.get("checks_passed") is False for item in report.get("steps",[]))
+    repair_mode=((decision=="blocked" and failed_checks) or (decision=="error" and patch_nonempty)) and repair_ref is not None
     if not repair_mode and (decision!="limit_reached" or int(report.get("completed_steps",0))<1):return None
     if patch_nonempty and not cycle_merged and not repair_mode:return None
     cycle=int(report.get("cycle_index",1)); maximum=int(report.get("max_cycles",5))
@@ -83,7 +84,8 @@ def main()->int:
     token=os.environ["GITHUB_TOKEN"];repository=os.environ["GITHUB_REPOSITORY"]
     patch=Path(os.environ["PREVIOUS_PATCH"]);nonempty=patch.is_file() and patch.stat().st_size>0
     merged=False
-    repair_mode=report.get("decision") in {"blocked","error"}
+    failed_checks=any(isinstance(item,dict) and item.get("checks_passed") is False for item in report.get("steps",[]))
+    repair_mode=(report.get("decision")=="blocked" and failed_checks) or (report.get("decision")=="error" and nonempty)
     repair_ref=f"studio-ai/cycle-{run_id}-{attempt}" if repair_mode else None
     if repair_mode:
         branch_status,_=api_request(token,"GET",f"/repos/{EXPECTED_TARGET}/branches/{urllib.parse.quote(repair_ref or '',safe='')}")
