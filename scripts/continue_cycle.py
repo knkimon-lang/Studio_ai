@@ -18,7 +18,11 @@ def api_request(token:str,method:str,path:str,payload:dict|None=None):
         raise RuntimeError(f"GitHub API HTTP {exc.code}: {exc.read(2000).decode('utf-8','replace')}") from exc
 def build_next_inputs(report:dict[str,Any],patch_nonempty:bool,cycle_merged:bool,repair_ref:str|None=None)->dict[str,str]|None:
     decision=report.get("decision")
-    failed_checks=any(isinstance(item,dict) and item.get("checks_passed") is False for item in report.get("steps",[]))
+    failed_checks=any(
+        isinstance(item, dict) and item.get("checks_passed") is False
+        and item.get("failure_kind", "automated_checks") != "semantic_progress"
+        for item in report.get("steps", [])
+    )
     repair_mode=((decision=="blocked" and failed_checks) or (decision=="error" and patch_nonempty)) and repair_ref is not None
     if not repair_mode and (decision!="limit_reached" or int(report.get("completed_steps",0))<1):return None
     if patch_nonempty and not cycle_merged and not repair_mode:return None
