@@ -233,9 +233,13 @@ jobs:
 
       - name: Capture target patch
         if: always() && steps.target.outcome == 'success'
+        env:
+          TARGET_FILES: ${{ inputs.targets }}
         run: |
-          git -C target add -N --all || true
-          git -C target diff --binary HEAD > /tmp/studio_ai_changes.patch
+          set -euo pipefail
+          IFS=',' read -r -a allowed_files <<< "$TARGET_FILES"
+          git -C target add -N -- "${allowed_files[@]}" || true
+          git -C target diff --binary HEAD -- "${allowed_files[@]}" > /tmp/studio_ai_changes.patch
 
       - name: Ensure diagnostic report exists
         if: always()
@@ -282,31 +286,30 @@ jobs:
         working-directory: target
         env:
           TARGET_TOKEN: ${{ secrets.KNKIMON }}
+          TARGET_FILES: ${{ inputs.targets }}
         run: |
           set -euo pipefail
-          if [[ -n "$(git status --porcelain)" ]]; then
+          IFS=',' read -r -a allowed_files <<< "$TARGET_FILES"
+          git add --all -- "${allowed_files[@]}"
+          report_decision="$(python3 -c 'import json; print(json.load(open("/tmp/studio_ai_report.json", encoding="utf-8")).get("decision", ""))')"
+          branch="studio-ai/cycle-${{ github.run_id }}-${{ github.run_attempt }}"
+          if ! git diff --cached --quiet; then
             git config user.name "studio-ai-agent"
             git config user.email "studio-ai-agent@users.noreply.github.com"
-            branch="studio-ai/cycle-${{ github.run_id }}-${{ github.run_attempt }}"
             git switch -c "$branch"
-            git add --all
             git commit -m "studio-ai: verified N64 project work"
             auth="$(printf 'x-access-token:%s' "$TARGET_TOKEN" | base64 -w0)"
             git -c http.extraheader="AUTHORIZATION: basic $auth" push --set-upstream origin "$branch"
             echo "branch=$branch" >> "$GITHUB_OUTPUT"
-            echo "Pushed isolated result branch: $branch" >> "$GITHUB_STEP_SUMMARY"
+            echo "Pushed isolated result branch containing authorized files only: $branch" >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$report_decision" == "blocked" ]]; then
+            git switch -c "$branch"
+            auth="$(printf 'x-access-token:%s' "$TARGET_TOKEN" | base64 -w0)"
+            git -c http.extraheader="AUTHORIZATION: basic $auth" push --set-upstream origin "$branch"
+            echo "branch=$branch" >> "$GITHUB_OUTPUT"
+            echo "Published an isolated repair checkpoint with no new authorized diff: $branch" >> "$GITHUB_STEP_SUMMARY"
           else
-            report_decision="$(python3 -c 'import json; print(json.load(open("/tmp/studio_ai_report.json", encoding="utf-8")).get("decision", ""))')"
-            if [[ "$report_decision" == "blocked" ]]; then
-              branch="studio-ai/cycle-${{ github.run_id }}-${{ github.run_attempt }}"
-              git switch -c "$branch"
-              auth="$(printf 'x-access-token:%s' "$TARGET_TOKEN" | base64 -w0)"
-              git -c http.extraheader="AUTHORIZATION: basic $auth" push --set-upstream origin "$branch"
-              echo "branch=$branch" >> "$GITHUB_OUTPUT"
-              echo "Published an isolated repair checkpoint with no new diff: $branch" >> "$GITHUB_STEP_SUMMARY"
-            else
-              echo "No target repository changes were produced."
-            fi
+            echo "No authorized target changes were produced."
           fi
 
       - name: Open verified-cycle PR and enable conditional auto-merge
